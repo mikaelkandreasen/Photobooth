@@ -114,5 +114,14 @@
   "events.logo_choose": "Choose file",
   "events.logo_remove": "Remove",
   "events.logo_none": "No logo",
-  "error.invalid_logo": "The logo must be a PNG, JPEG or WebP image."
+  "error.invalid_logo": "The logo must be a PNG, JPEG or WebP image.",
+  "booth.home": "Start over",
+  "about.mail": "Email (Brevo)",
+  "about.mail_ok": "Configured. Sender: {from}",
+  "about.mail_missing": "Not configured. Set BREVO_API_KEY and MAIL_FROM_EMAIL on the server.",
+  "about.mail_test_label": "Send a test email to",
+  "about.mail_test_send": "Send test",
+  "about.mail_test_ok": "Test email sent. Check the inbox (and spam folder).",
+  "about.mail_test_skipped": "Not configured, nothing was sent.",
+  "about.mail_test_failed": "Sending failed:"
 }

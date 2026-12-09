@@ -83,6 +83,18 @@ and on the **About** page together with the change log, and at `/api/version`.
 | `MAIL_MAX_ATTACH_BYTES` | 3000000 | Above this the mail contains links instead of attachments |
 | `PORT`, `DATA_DIR` | 3000, `./data` | Listen port and data directory |
 
+## If email fails
+
+Open **About** in the admin and use **Send test email**; it shows the exact error from Brevo. Typical causes:
+
+- **401 / "unrecognised IP address":** Brevo blocks API calls from IPs it does not know. In Brevo go to
+  Security → Authorised IPs and add your public IP (or turn the blocking off).
+- **400 / sender:** `MAIL_FROM_EMAIL` must be a verified sender or on an authenticated domain in Brevo.
+- **401 / key:** wrong or revoked API key (it must be an API v3 key, not an SMTP password).
+- **Network error:** the container cannot reach `api.brevo.com` (DNS or firewall).
+
+Failed guest emails are also recorded in the audit log with the reason.
+
 ## Good to know
 
 - **Camera access needs HTTPS** (or localhost). Behind Cloudflare this is already the case.

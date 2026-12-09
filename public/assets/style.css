@@ -101,7 +101,9 @@ body.login { background: var(--navy); min-height: 100vh; }
 
 /* booth (guest facing, navy) */
 body.booth { background: var(--navy); color: var(--stone); height: 100vh; overflow: hidden; }
-.booth .stage { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 1.5rem; }
+.booth .stage { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; padding: 5.5rem 1.5rem 1.5rem; overflow-y: auto; }
+.booth .stage > :first-child { margin-top: auto; }
+.booth .stage > :last-child { margin-bottom: auto; }
 .booth .topbar { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: .9rem 1.25rem; z-index: 5; }
 .booth .topbar img.brandlogo { height: 44px; max-width: 200px; width: auto; display: block; }
 .booth .pill { padding: .25rem .8rem; border: 1px solid var(--navy-line); color: var(--stone); font-size: .85rem; letter-spacing: .04em; border-radius: 999px; background: rgba(11,31,58,.7); }
@@ -115,10 +117,10 @@ body.booth { background: var(--navy); color: var(--stone); height: 100vh; overfl
 .booth .code { font-family: var(--font-head); font-weight: 700; font-size: clamp(3rem, 12vw, 7rem); letter-spacing: .15em; color: var(--gold); }
 .booth .url { font-size: clamp(1rem, 3vw, 1.6rem); color: var(--gold); word-break: break-all; }
 .booth .preview { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #000; }
-.booth .overlay { position: relative; z-index: 2; text-shadow: 0 2px 24px rgba(0,0,0,.85); }
+.booth .overlay { margin: auto; position: relative; z-index: 2; text-shadow: 0 2px 24px rgba(0,0,0,.85); }
 .booth .startbtn { position: relative; z-index: 2; font-size: clamp(1.3rem, 4vw, 2.2rem); padding: 1rem 3.5rem; border-radius: var(--radius); }
-.booth .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .75rem; width: min(900px, 100%); margin: 1rem 0; }
-.booth .results img { width: 100%; border-radius: var(--radius); display: block; }
+.booth .results { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: .75rem; width: min(900px, 100%); margin: 1rem 0; }
+.booth .results img { width: 100%; max-height: 30vh; object-fit: contain; border-radius: var(--radius); display: block; }
 .booth form.mail { width: min(520px, 100%); text-align: left; }
 .booth form.mail input[type=email] { background: var(--stone); }
 .booth .check { color: #d5dae3; font-size: .9rem; }

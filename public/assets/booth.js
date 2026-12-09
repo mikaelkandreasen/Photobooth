@@ -25,6 +25,21 @@
   let es = null;
   let cameraOn = false;
   let mode = 'pair'; // pair | ready | run | result
+  const homeBtn = document.getElementById('home');
+  let idleTimer = null;
+  const IDLE_MS = 120000;
+  function armIdle() {
+    clearTimeout(idleTimer);
+    if (mode === 'result') idleTimer = setTimeout(() => { if (mode === 'result') showReady(); }, IDLE_MS);
+  }
+  function setMode(m) {
+    mode = m;
+    homeBtn.hidden = m !== 'result'; // always a way back to the start from the result screen
+    clearTimeout(idleTimer);
+    if (m === 'result') armIdle();
+  }
+  homeBtn.addEventListener('click', () => { if (mode === 'result') showReady(); });
+  ['pointerdown', 'keydown', 'input'].forEach((ev) => stage.addEventListener(ev, armIdle));
   let session = null;
   const waiters = new Map();
   const previewImg = h('img', { class: 'preview', alt: '', hidden: true });
@@ -42,7 +57,7 @@
   }
 
   function showPairing() {
-    mode = 'pair';
+    setMode('pair');
     stage.replaceChildren(
       h('h1', { class: 'big' }, t('booth.pair.title')),
       h('p', {}, t('booth.pair.step1')),
@@ -56,7 +71,7 @@
   function setOverlay(...nodes) { overlay.replaceChildren(...nodes); }
 
   function showReady() {
-    mode = 'ready';
+    setMode('ready');
     session = null;
     setOverlay(h('button', { class: 'primary startbtn', onclick: runSession }, t('booth.start')));
     stage.replaceChildren(previewImg, overlay);
@@ -86,7 +101,7 @@
 
   async function runSession() {
     if (mode !== 'ready') return;
-    mode = 'run';
+    setMode('run');
     const photos = [];
     try {
       const s = await api(`/api/booth/${code}/sessions`, { method: 'POST' });
@@ -110,7 +125,7 @@
   }
 
   function showError(err) {
-    mode = 'ready';
+    setMode('ready');
     const msg = err && err.code === 'timeout' ? t('error.timeout') : errorText(err);
     setOverlay(
       h('p', { class: 'big' }, msg),
@@ -120,7 +135,7 @@
   }
 
   function showResult(photos) {
-    mode = 'result';
+    setMode('result');
     const msg = h('p', { class: 'msg', role: 'status' });
     const email = h('input', { type: 'email', required: true, autocomplete: 'email', maxlength: 254, 'aria-label': t('booth.email.label'), placeholder: t('booth.email.label') });
     const consent = h('input', { type: 'checkbox', required: true });

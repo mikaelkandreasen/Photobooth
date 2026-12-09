@@ -429,10 +429,53 @@ function createApp(overrides = {}) {
       error = String(err.message).slice(0, 300);
     }
     run('INSERT INTO email_log (session_id, event_id, to_email, status, error, created_at) VALUES (?,?,?,?,?,?)', s.id, booth.id, to, status, error, Date.now());
-    // The audit log deliberately contains no email address.
-    audit(db, 'guest', ip, status === 'failed' ? 'email_failed' : 'email_sent', { event: booth.id, session: s.id, status, mode: attach ? 'attachments' : 'links' });
+    if (error) console.error('[mail] sending failed:', scrub(error, to));
+    // The audit log deliberately contains no email address; failures include the (scrubbed) reason.
+    audit(db, 'guest', ip, status === 'failed' ? 'email_failed' : 'email_sent', {
+      event: booth.id, session: s.id, status, mode: attach ? 'attachments' : 'links',
+      ...(error ? { error: scrub(error, to) } : {}),
+    });
     if (status === 'failed') throw U.httpError(502, 'mail_failed');
     U.sendJson(res, 200, { ok: true, status });
+  });
+
+  // Removes the recipient address and the API key from text that is logged or shown.
+  const scrub = (text, to) => {
+    let out = String(text);
+    if (to) out = out.split(to).join('[email]');
+    if (cfg.brevoApiKey) out = out.split(cfg.brevoApiKey).join('[key]');
+    return out;
+  };
+
+  // --- email diagnostics (admin): shows whether Brevo is configured and sends a test mail
+  route('GET', '/api/mail/status', ADMIN, ({ res }) => {
+    U.sendJson(res, 200, {
+      configured: !!(cfg.brevoApiKey && cfg.mailFromEmail),
+      from: cfg.mailFromEmail || null,
+      fromName: cfg.mailFromName,
+      publicUrlSet: !!cfg.publicUrl,
+    });
+  });
+  route('POST', '/api/mail/test', ADMIN, async ({ req, res, ip }) => {
+    const to = String((await U.readJson(req)).to ?? '').trim();
+    if (!EMAIL_RE.test(to) || to.length > 254) throw U.httpError(400, 'invalid_email');
+    if (mailLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    mailLimiter.record(ip);
+    try {
+      const r = await sendMail(cfg, {
+        to,
+        subject: 'Photobooth test email',
+        text: 'This is a test email from your Photobooth server. Email sending works.',
+        html: '<p>This is a test email from your Photobooth server. Email sending works.</p>',
+      });
+      audit(db, 'admin', ip, 'mail_test', { status: r.status });
+      U.sendJson(res, 200, { ok: true, status: r.status });
+    } catch (err) {
+      const detail = scrub(err.message, to).slice(0, 400);
+      console.error('[mail] test failed:', detail);
+      audit(db, 'admin', ip, 'mail_test', { status: 'failed', error: detail });
+      U.sendJson(res, 502, { error: 'mail_failed', detail });
+    }
   });
 
   // --- camera (phone side of the relay; authenticated by the pairing code)

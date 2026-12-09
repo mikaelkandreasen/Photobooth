@@ -40,7 +40,7 @@
   }
 
   class ApiError extends Error {
-    constructor(status, code) { super(code); this.status = status; this.code = code; }
+    constructor(status, code, detail) { super(code); this.status = status; this.code = code; this.detail = detail; }
   }
 
   async function api(path, { method = 'GET', body, redirectOn401 = true } = {}) {
@@ -56,7 +56,7 @@
       location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
       throw new ApiError(401, 'unauthorized');
     }
-    if (!res.ok) throw new ApiError(res.status, (data && data.error) || 'error');
+    if (!res.ok) throw new ApiError(res.status, (data && data.error) || 'error', data && data.detail);
     return data;
   }
 

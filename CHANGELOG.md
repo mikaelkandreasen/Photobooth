@@ -4,6 +4,20 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.2.2] - 2026-12-09
+
+### Fixed
+- Booth: the result screen could not be scrolled, so on small screens or with the on-screen keyboard the
+  buttons were out of reach and the booth could not return to the start. The stage now scrolls, there is a
+  "Start over" button in the top bar on the result screen, and the booth returns to the start by itself
+  after 2 minutes without activity.
+
+### Added
+- Email diagnostics: the About page shows whether Brevo is configured and can send a test email, with the
+  exact error from Brevo (API key and addresses removed). Failed guest emails now include the reason in
+  the audit log and the container log.
+- Clearer error for network problems when reaching Brevo.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

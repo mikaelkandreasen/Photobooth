@@ -61,12 +61,18 @@ async function sendMail(cfg, { to, subject, text, html, attachments }) {
   if (attachments && attachments.length) {
     payload.attachment = attachments.map((a) => ({ name: a.name, content: a.content.toString('base64') }));
   }
-  const res = await fetch('https://api.brevo.com/v3/smtp/email', {
-    method: 'POST',
-    headers: { 'api-key': cfg.brevoApiKey, 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(30000),
-  });
+  let res;
+  try {
+    res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': cfg.brevoApiKey, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(30000),
+    });
+  } catch (err) {
+    // e.g. DNS or firewall problems inside the container: say why, not just "fetch failed"
+    throw new Error(`Network error reaching Brevo: ${err.cause?.code || err.cause?.message || err.message}`);
+  }
   if (!res.ok) {
     const detail = (await res.text()).slice(0, 300);
     throw new Error(`Brevo ${res.status}: ${detail}`);

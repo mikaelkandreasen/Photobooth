@@ -114,5 +114,14 @@
   "events.logo_choose": "Vælg fil",
   "events.logo_remove": "Fjern",
   "events.logo_none": "Intet logo",
-  "error.invalid_logo": "Logoet skal være et PNG-, JPEG- eller WebP-billede."
+  "error.invalid_logo": "Logoet skal være et PNG-, JPEG- eller WebP-billede.",
+  "booth.home": "Start forfra",
+  "about.mail": "E-mail (Brevo)",
+  "about.mail_ok": "Sat op. Afsender: {from}",
+  "about.mail_missing": "Ikke sat op. Angiv BREVO_API_KEY og MAIL_FROM_EMAIL på serveren.",
+  "about.mail_test_label": "Send en test-mail til",
+  "about.mail_test_send": "Send test",
+  "about.mail_test_ok": "Test-mail sendt. Tjek indbakken (og spam).",
+  "about.mail_test_skipped": "Ikke sat op, der blev ikke sendt noget.",
+  "about.mail_test_failed": "Afsendelsen mislykkedes:"
 }
