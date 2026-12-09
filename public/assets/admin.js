@@ -115,6 +115,7 @@
             h('td', { class: 'actions' },
               h('a', { class: 'btn primary', href: `/booth/${ev.id}`, target: '_blank', rel: 'noopener' }, t('events.open_booth')), ' ',
               h('a', { class: 'btn', href: `/gallery/${ev.id}` }, t('events.gallery')), ' ',
+              h('a', { class: 'btn', href: `/report/${ev.id}` }, t('events.report')), ' ',
               h('button', { onclick: () => openDialog(ev) }, t('common.edit')), ' ',
               h('button', { class: 'danger', onclick: () => remove(ev) }, t('common.delete'))))))))
         : h('p', { class: 'muted' }, t('events.empty')),

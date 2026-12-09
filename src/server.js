@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { loadConfig } = require('./config');
 const { openDb, audit } = require('./db');
+const { buildReport, emailsCsv, photosCsv } = require('./report');
 const { makeAuth } = require('./auth');
 const { Hub } = require('./hub');
 const { buildMail, sendMail } = require('./mail');
@@ -164,6 +165,7 @@ function createApp(overrides = {}) {
   route('GET', '/booth/:id', boothPage('booth.html'), null);
   route('GET', '/booth/:id/gallery', boothPage('booth-gallery.html'), null);
   route('GET', '/gallery/:id', adminPage('gallery.html'), null);
+  route('GET', '/report/:id', adminPage('report.html'), null);
   route('GET', '/audit', adminPage('audit.html'), null);
   route('GET', '/about', adminPage('about.html'), null);
   route('GET', '/c', page('camera.html'), null);
@@ -323,6 +325,25 @@ function createApp(overrides = {}) {
     const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL ORDER BY s.created_at DESC, p.idx LIMIT 400', params.id)
       .map((p) => ({ id: p.id, createdAt: p.created_at }));
     U.sendJson(res, 200, { event: { id: e.id, name: e.name, logoUrl: eventOut(e).logoUrl, lang: e.lang }, photos });
+  });
+  // --- event report (admin only: contains email addresses). Built from the data still stored, which the
+  // retention job deletes after the event's retention period (default 30 days).
+  route('GET', '/api/events/:id/report', ADMIN, ({ res, params, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    audit(db, 'admin', ip, 'report_viewed', { event: e.id });
+    U.sendJson(res, 200, buildReport(db, e));
+  });
+  route('GET', '/api/events/:id/report.csv', ADMIN, ({ res, params, query, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const type = query.get('type') === 'emails' ? 'emails' : 'photos';
+    const r = buildReport(db, e);
+    const body = Buffer.from(type === 'emails' ? emailsCsv(r) : photosCsv(r), 'utf8');
+    const name = `report-${type}-${e.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event'}-${new Date().toISOString().slice(0, 10)}.csv`;
+    audit(db, 'admin', ip, 'report_exported', { event: e.id, type });
+    res.writeHead(200, { 'Content-Type': 'text/csv; charset=utf-8', 'Content-Length': body.length, 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' });
+    res.end(body);
   });
   route('GET', '/api/photos/:id/:variant', PUBLIC, ({ req, res, params, admin }) => {
     const p = row('SELECT * FROM photos WHERE id = ?', params.id);

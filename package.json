@@ -1,6 +1,6 @@
 {
   "name": "photobooth",
-  "version": "0.3.3",
+  "version": "0.4.0",
   "description": "Self-hosted photo booth: use an Android phone as the camera and any browser as the booth display, relayed through your own server.",
   "private": true,
   "license": "UNLICENSED",

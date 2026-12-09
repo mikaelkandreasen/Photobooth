@@ -103,6 +103,14 @@ Open `/c` on the phone once and enter the booth code. The phone remembers it, ke
 goes black; reopening the page reconnects by itself. Another phone cannot take over while it is connected
 (or was connected in the last 2 minutes). Tap the black screen to see the status, **Disconnect** to unpair.
 
+## Event report
+
+**Events → Report** shows, for an event: sessions and photos, how many sessions got an email, had no email or
+failed, every email address that received photos (mails, sessions, photos, first/last sent), when photos were
+taken and per hour. Use the CSV buttons to take the lists into Excel. Email addresses are personal data: the
+report is admin only, every view/export is in the audit log, and everything is deleted automatically after the
+event's retention period (default 30 days), so download what you need before then.
+
 ## Booth mode, gallery and touch
 
 Click **Open booth** on the booth computer. That browser becomes a kiosk: it can run this event's booth and

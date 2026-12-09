@@ -4,6 +4,17 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.4.0] - 2026-12-09
+
+### Added
+- Event report (admin only, button "Report" on each event): photo sessions and photos, how many sessions were
+  emailed / had no email / failed, every email address with the number of mails, sessions and photos and
+  first/last sent time, when photos were taken (incl. photos per hour) and a session list. CSV downloads for
+  emails and photos (Excel-friendly: `;` separated, UTF-8 with BOM). Opening and exporting a report is audited.
+- The report only holds data that is still stored: sessions, photos and email addresses are deleted
+  automatically after the event's retention period (default 30 days), so the report is only available in that
+  window. The booth token cannot read it.
+
 ## [0.3.3] - 2026-12-09
 
 ### Fixed

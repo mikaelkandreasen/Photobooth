@@ -217,3 +217,17 @@ body.camera { height: 100vh; height: 100dvh; }
 .camera .dark[hidden] { display: none; }
 .camera .dark .dot { width: 10px; height: 10px; border-radius: 50%; background: #1d6b2a; opacity: .7; }
 .camera .flash { z-index: 7; }
+
+/* report */
+.stats { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: .75rem; margin: 1rem 0; }
+.stat { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: .8rem 1rem; }
+.stat .num { font-family: var(--font-head); font-size: 2rem; line-height: 1.1; }
+.stat .lbl { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--gold-dark); }
+table.report { background: #fff; border: 1px solid var(--line); }
+.hours { max-width: 640px; }
+.hourrow { display: flex; align-items: center; gap: .6rem; margin: .2rem 0; }
+.hourrow .hlabel { width: 9.5rem; font-size: .85rem; color: var(--muted); }
+.hourrow .bar { height: 14px; background: var(--gold); border-radius: 2px; display: inline-block; }
+.hourrow .hn { font-size: .85rem; }
+@media print { header.top, footer.ver, .row button, .row .btn { display: none !important; } body { background: #fff; } }
+main h2 { margin-top: 1.75rem; }
