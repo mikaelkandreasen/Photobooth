@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.2.1] - 2026-12-09
+
+### Changed
+- Renamed `docker-compose.yml` to `compose.yaml` (Dockhand's default file name) and made the stack always
+  build the image from the repository (`pull_policy: build`), so a Git stack in Dockhand needs no registry.
+- README: step-by-step Dockhand, Cloudflare Tunnel and update instructions.
+
 ## [0.2.0] - 2026-12-09
 
 ### Added

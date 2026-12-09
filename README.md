@@ -39,26 +39,32 @@ onto them.**
 Photos, email addresses and sessions are **deleted automatically after the retention period**
 (default 30 days, set per event). The audit log keeps no email addresses.
 
-## Deploy (Dockhand)
+## Deploy (Dockhand, from Git)
 
-1. Create a stack from this repository's `docker-compose.yml` (or paste the file).
-2. Set the environment variables (see `.env.example`). Required: `ADMIN_PASSWORD`.
-   Recommended: `SESSION_SECRET` (`openssl rand -hex 32`), `PUBLIC_URL`, and for email
-   `BREVO_API_KEY` + `MAIL_FROM_EMAIL` (a sender verified in Brevo).
-3. Deploy. The app listens on port 3000 in the container, published as `HOST_PORT` (default 8085).
-   Data lives in the `photobooth-data` volume (`/data`: `photobooth.db` and `photos/`).
-4. In Cloudflare, point `photobooth.saem.dk` at the container (Tunnel or proxied DNS record to
-   `nuc:8085`). Nothing special is needed: the live connection is Server-Sent Events over plain HTTPS.
+1. **Repository:** in Dockhand add the Git repository `https://github.com/mikaelkandreasen/Photobooth.git`
+   (branch `main`; add credentials if the repository is private).
+2. **Stack:** create a stack from that repository. Compose file: `compose.yaml` (the default).
+   The image is built from the repository, so no registry is needed.
+3. **Environment variables** (see `.env.example`). Required: `ADMIN_PASSWORD`. Recommended:
+   `SESSION_SECRET` (`openssl rand -hex 32`), `PUBLIC_URL=https://photobooth.saem.dk`, and for email
+   `BREVO_API_KEY` + `MAIL_FROM_EMAIL` (a sender verified in Brevo). Pick a free `HOST_PORT` (default 8085).
+4. **Deploy.** Check `http://<host>:<HOST_PORT>/healthz`. Data lives in the `photobooth-data` volume
+   (`/data`: `photobooth.db`, `photos/`, `logos/`).
+5. **Cloudflare Tunnel:** add a public hostname `photobooth.saem.dk` pointing to `http://<host>:<HOST_PORT>`.
+   Nothing else is needed: the live connection is Server-Sent Events over plain HTTPS. If Rocket Loader is
+   enabled for the zone, turn it off for this hostname (it rewrites scripts, which the content security
+   policy blocks).
+6. **Auto-deploy (optional):** enable the webhook on the Dockhand stack and add its URL as a webhook in the
+   GitHub repository, so every push to `main` redeploys.
 
-Image source: GitHub Actions publishes `ghcr.io/<owner>/photobooth:<version>` on every push to `main`.
-If the package is private, add the GHCR credentials in Dockhand, or let Dockhand build from the
-repository instead (the compose file has a `build:` section).
+The Git history also contains a GitHub Actions workflow that publishes an image to GHCR; it is optional
+and not used by the stack above.
 
 ## Updating
 
 1. Change the code, bump `version` in `package.json`, add an entry to `CHANGELOG.md`.
-2. Commit and push to `main` (GitHub Desktop). GitHub Actions runs the tests and builds the image.
-3. In Dockhand, re-pull / redeploy the stack (or set `PHOTOBOOTH_VERSION` to the new version).
+2. Commit and push to `main` (GitHub Desktop).
+3. In Dockhand, sync/redeploy the stack (automatic with the webhook).
 
 The database is migrated automatically on start-up; a copy of the old database is written next to it
 (`photobooth.db.bak-v<N>`) before a migration runs. The running version is shown in the app footer
