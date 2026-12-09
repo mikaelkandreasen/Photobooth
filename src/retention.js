@@ -57,7 +57,8 @@ function purgeExpired({ db, dataDir, now = Date.now() }) {
   db.prepare(
     'DELETE FROM sessions WHERE created_at < ? AND NOT EXISTS (SELECT 1 FROM photos WHERE photos.session_id = sessions.id)',
   ).run(now - DAY);
-  db.prepare('DELETE FROM booths WHERE created_at < ?').run(now - DAY);
+  // A booth is only abandoned when nobody has used it for a day (open streams keep last_seen fresh).
+  db.prepare('DELETE FROM booths WHERE COALESCE(last_seen, created_at) < ?').run(now - DAY);
   db.prepare('DELETE FROM email_log WHERE session_id IS NOT NULL AND session_id NOT IN (SELECT id FROM sessions)').run();
 
   if (sessions || photos) audit(db, 'system', null, 'retention_purge', { sessions, photos });

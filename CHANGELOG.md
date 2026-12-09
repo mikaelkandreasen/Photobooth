@@ -4,6 +4,15 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.3.2] - 2026-12-09
+
+### Fixed
+- Phone showed "Unknown code" a moment after connecting. Any failed reconnect (for example a 502 from the
+  proxy or tunnel while the connection is re-established) was treated as a wrong code. The phone now asks the
+  server whether the code is really unknown and otherwise keeps reconnecting with a growing delay.
+- A booth was deleted 24 hours after it was created, even if still in use, which would also give "Unknown
+  code". Booths now count as abandoned only after 24 hours without use (database migration v4, `last_seen`).
+
 ## [0.3.1] - 2026-12-09
 
 ### Security

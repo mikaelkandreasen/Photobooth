@@ -169,6 +169,7 @@
 
   function stop() {
     running = false;
+    streamGen++;
     clearTimeout(darkTimer);
     dark.hidden = true;
     es?.close();
@@ -192,6 +193,15 @@
     }
     keepAwake();
     setState(t('camera.connecting'));
+    openStream();
+  }
+
+  // EventSource gives up for good on any non-200 answer (e.g. a 502 from the proxy while the connection
+  // is re-established), which must not look like a wrong code. So on a fatal error ask the server whether the
+  // code really is unknown, and otherwise keep retrying with a growing delay.
+  let streamGen = 0;
+  function openStream() {
+    const gen = ++streamGen;
     es?.close();
     es = new EventSource(`/api/camera/${code}/stream?cid=${cid}`);
     es.addEventListener('hello', (e) => {
@@ -203,17 +213,32 @@
       if (!running) { running = true; previewLoop(); }
       darkenSoon();
     });
+    es.addEventListener('capture', (e) => onCapture(JSON.parse(e.data)));
+    es.addEventListener('replaced', () => { /* same phone reconnecting: nothing to do */ });
     es.addEventListener('locked', () => {
+      streamGen++;
       es.close();
       store.set('pb_code', null);
       showEntry(t('camera.locked'));
     });
-    es.addEventListener('capture', (e) => onCapture(JSON.parse(e.data)));
-    es.addEventListener('replaced', () => { stop(); setState(t('camera.replaced')); });
     es.onerror = () => {
-      if (es.readyState === EventSource.CLOSED) { store.set('pb_code', null); showEntry(t('error.unknown_code')); }
-      else setSub(t('camera.reconnecting'));
+      if (gen !== streamGen) return;
+      if (es.readyState !== EventSource.CLOSED) { setSub(t('camera.reconnecting')); return; }
+      es.close();
+      recover(gen, 0);
     };
+  }
+
+  async function recover(gen, n) {
+    setSub(t('camera.reconnecting'));
+    await sleep(Math.min(15000, 1500 * 2 ** n));
+    if (gen !== streamGen || !code) return;
+    try {
+      const r = await fetch(`/api/camera/${code}/check`, { cache: 'no-store' });
+      if (r.status === 404) { streamGen++; store.set('pb_code', null); showEntry(t('error.unknown_code')); return; }
+      if (r.ok) { openStream(); return; }
+    } catch { /* offline: try again */ }
+    recover(gen, n + 1);
   }
 
   $('switch').addEventListener('click', async () => {

@@ -74,6 +74,10 @@ const MIGRATIONS = [
     version: 3,
     sql: `ALTER TABLE events ADD COLUMN booth_gallery INTEGER NOT NULL DEFAULT 1;`,
   },
+  {
+    version: 4,
+    sql: `ALTER TABLE booths ADD COLUMN last_seen INTEGER;`,
+  },
 ];
 
 function migrate(db, file) {

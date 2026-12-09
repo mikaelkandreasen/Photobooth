@@ -82,3 +82,21 @@ test('booth gallery: web photos only, can be switched off', async () => {
   assert.equal((await call('GET', `/api/events/${eventId}/booth-gallery`, { cookie: booth })).status, 403);
   assert.equal((await call('GET', `/api/photos/${slot.id}/web`, { cookie: booth })).status, 401);
 });
+
+test('camera check tells an unknown code from a known one', async () => {
+  const booth = cookiesOf(await call('GET', `/booth/${eventId}`, { cookie: adminCookie })).find((c) => c.startsWith('pb_booth=') && c.length > 12);
+  const code = (await call('POST', `/api/events/${eventId}/booth`, { cookie: booth })).json.code;
+  assert.equal((await call('GET', `/api/camera/${code}/check`)).status, 200);
+  assert.equal((await call('GET', '/api/camera/ZZZZZZ/check')).status, 404);
+});
+
+test('purge keeps a booth that is in use and removes an idle one', async () => {
+  const old = Date.now() - 3 * 24 * 3600 * 1000;
+  const ins = app.db.prepare('INSERT INTO booths (code, event_id, created_at, last_seen) VALUES (?,?,?,?)');
+  ins.run('KEEP22', eventId, old, Date.now() - 1000); // created long ago, used just now
+  ins.run('DROP22', eventId, old, old + 1000);        // idle for days
+  app.purge();
+  const has = (c) => !!app.db.prepare('SELECT 1 FROM booths WHERE code = ?').get(c);
+  assert.equal(has('KEEP22'), true);
+  assert.equal(has('DROP22'), false);
+});

@@ -366,6 +366,7 @@ function createApp(overrides = {}) {
     // Reuse an existing code (e.g. after visiting the gallery) so the paired phone stays connected.
     const wanted = U.normalizeCode(((await U.readJson(req).catch(() => ({}))) || {}).code);
     if (wanted && row('SELECT code FROM booths WHERE code = ? AND event_id = ?', wanted, params.id)) {
+      run('UPDATE booths SET last_seen = ? WHERE code = ?', Date.now(), wanted);
       return U.sendJson(res, 200, { code: wanted });
     }
     let code;
@@ -378,6 +379,7 @@ function createApp(overrides = {}) {
   route('GET', '/api/booth/:code/stream', BOOTH_CODE, ({ res, params }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
+    run('UPDATE booths SET last_seen = ? WHERE code = ?', Date.now(), booth.code);
     hub.open(`b:${booth.code}`, res);
     Hub.send(res, 'camera', { connected: hub.count(`c:${booth.code}`) > 0 });
   });
@@ -512,6 +514,12 @@ function createApp(overrides = {}) {
   const LOCK_GRACE_MS = 120000;
   const cidOf = (v) => { const s = String(v ?? ''); return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : null; };
 
+  // Lets the phone tell a genuinely unknown code (404) from a passing network or proxy error.
+  route('GET', '/api/camera/:code/check', PUBLIC, (ctx) => {
+    requireBooth(ctx);
+    U.sendJson(ctx.res, 200, { ok: true });
+  });
+
   route('GET', '/api/camera/:code/stream', PUBLIC, (ctx) => {
     const booth = requireBooth(ctx);
     const key = `c:${booth.code}`;
@@ -524,6 +532,7 @@ function createApp(overrides = {}) {
       audit(db, 'guest', ctx.ip, 'camera_pair_refused', { event: booth.id });
       return ctx.res.end();
     }
+    run('UPDATE booths SET last_seen = ? WHERE code = ?', Date.now(), booth.code);
     owners.set(booth.code, { cid, seen: Date.now() });
     hub.closeAll(key, 'replaced'); // the same phone reconnecting replaces its stale connection
     hub.open(key, ctx.res, () => {
@@ -637,8 +646,11 @@ function createApp(overrides = {}) {
   const server = http.createServer(handle);
   server.keepAliveTimeout = 65000;
 
+  const touchBooths = () => {
+    for (const k of hub.channels.keys()) if (/^[bc]:/.test(k)) run('UPDATE booths SET last_seen = ? WHERE code = ?', Date.now(), k.slice(2));
+  };
   const purge = () => {
-    try { return purgeExpired({ db, dataDir: cfg.dataDir }); } catch (err) { console.error('[purge]', err); return null; }
+    try { touchBooths(); return purgeExpired({ db, dataDir: cfg.dataDir }); } catch (err) { console.error('[purge]', err); return null; }
   };
   const purgeTimer = setInterval(() => {
     purge();
