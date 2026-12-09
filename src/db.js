@@ -1,0 +1,108 @@
+'use strict';
+
+const fs = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+
+// Append-only list. Never edit an applied migration; add a new one instead.
+// The database is migrated automatically on startup, so updating the app is just
+// "start the new version". A copy of the database is kept before any migration.
+const MIGRATIONS = [
+  {
+    version: 1,
+    sql: `
+      CREATE TABLE events (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        shots INTEGER NOT NULL DEFAULT 1,
+        countdown INTEGER NOT NULL DEFAULT 3,
+        retention_days INTEGER NOT NULL,
+        lang TEXT NOT NULL DEFAULT 'en',
+        email_subject TEXT NOT NULL DEFAULT '',
+        email_body TEXT NOT NULL DEFAULT ''
+      );
+      CREATE TABLE booths (
+        code TEXT PRIMARY KEY,
+        event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE sessions (
+        id TEXT PRIMARY KEY,
+        event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX sessions_event ON sessions(event_id, created_at);
+      CREATE TABLE photos (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+        event_id TEXT NOT NULL,
+        idx INTEGER NOT NULL,
+        token TEXT NOT NULL UNIQUE,
+        web_path TEXT,
+        orig_path TEXT,
+        web_bytes INTEGER,
+        orig_bytes INTEGER,
+        orig_w INTEGER,
+        orig_h INTEGER,
+        created_at INTEGER NOT NULL
+      );
+      CREATE INDEX photos_session ON photos(session_id);
+      CREATE TABLE email_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        session_id TEXT,
+        event_id TEXT,
+        to_email TEXT NOT NULL,
+        status TEXT NOT NULL,
+        error TEXT,
+        created_at INTEGER NOT NULL
+      );
+      CREATE TABLE audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        ts INTEGER NOT NULL,
+        actor TEXT NOT NULL,
+        ip TEXT,
+        action TEXT NOT NULL,
+        detail TEXT
+      );
+    `,
+  },
+];
+
+function migrate(db, file) {
+  db.exec('CREATE TABLE IF NOT EXISTS schema_migrations (version INTEGER PRIMARY KEY, applied_at INTEGER NOT NULL)');
+  const current = db.prepare('SELECT COALESCE(MAX(version), 0) AS v FROM schema_migrations').get().v;
+  const pending = MIGRATIONS.filter((m) => m.version > current);
+  if (!pending.length) return { from: current, to: current };
+
+  if (current > 0 && file && file !== ':memory:') {
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    fs.copyFileSync(file, `${file}.bak-v${current}`);
+  }
+  for (const m of pending) {
+    db.exec('BEGIN');
+    try {
+      db.exec(m.sql);
+      db.prepare('INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)').run(m.version, Date.now());
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  return { from: current, to: pending[pending.length - 1].version };
+}
+
+function openDb(file) {
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;');
+  migrate(db, file);
+  return db;
+}
+
+function audit(db, actor, ip, action, detail) {
+  db.prepare('INSERT INTO audit_log (ts, actor, ip, action, detail) VALUES (?, ?, ?, ?, ?)').run(
+    Date.now(), actor, ip || null, action, detail === undefined ? null : JSON.stringify(detail),
+  );
+}
+
+module.exports = { openDb, audit, MIGRATIONS };

@@ -1,0 +1,196 @@
+'use strict';
+
+// Booth display: shows the pairing code, the live preview relayed from the phone, runs the
+// countdown, asks the phone to take the photo, and offers to email the result.
+(async () => {
+  const { api, h, errorText } = PB;
+  const eventId = location.pathname.split('/')[2];
+  const stage = document.getElementById('stage');
+  const statusEl = document.getElementById('status');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+  let event;
+  try {
+    event = await api(`/api/events/${eventId}`);
+  } catch (ex) {
+    await PB.initI18n();
+    stage.replaceChildren(h('p', { class: 'big' }, errorText(ex)));
+    return;
+  }
+  await PB.initI18n(event.lang);
+  const { t } = PB;
+
+  let code = null;
+  let es = null;
+  let cameraOn = false;
+  let mode = 'pair'; // pair | ready | run | result
+  let session = null;
+  const waiters = new Map();
+  const previewImg = h('img', { class: 'preview', alt: '', hidden: true });
+  const overlay = h('div', { class: 'overlay' });
+
+  document.getElementById('fs').addEventListener('click', () => {
+    if (document.fullscreenElement) document.exitFullscreen();
+    else document.documentElement.requestFullscreen?.();
+  });
+  try { navigator.wakeLock?.request('screen'); } catch { /* optional */ }
+
+  function updateStatus() {
+    statusEl.textContent = `${event.name} · ${cameraOn ? t('booth.camera.connected') : t('booth.camera.disconnected')}`;
+    statusEl.classList.toggle('on', cameraOn);
+  }
+
+  function showPairing() {
+    mode = 'pair';
+    stage.replaceChildren(
+      h('h1', { class: 'big' }, t('booth.pair.title')),
+      h('p', {}, t('booth.pair.step1')),
+      h('p', { class: 'url' }, `${location.host}/c`),
+      h('p', {}, t('booth.pair.step2')),
+      h('div', { class: 'code' }, code || '······'),
+      h('p', { class: 'muted' }, t('booth.pair.waiting')),
+    );
+  }
+
+  function setOverlay(...nodes) { overlay.replaceChildren(...nodes); }
+
+  function showReady() {
+    mode = 'ready';
+    session = null;
+    setOverlay(h('button', { class: 'primary startbtn', onclick: runSession }, t('booth.start')));
+    stage.replaceChildren(previewImg, overlay);
+  }
+
+  function waitForPhoto(idx, ms) {
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        waiters.delete(idx);
+        const e = new Error('timeout');
+        e.code = 'timeout';
+        reject(e);
+      }, ms);
+      waiters.set(idx, { resolve: (v) => { clearTimeout(timer); waiters.delete(idx); resolve(v); } });
+    });
+  }
+
+  async function countdown(seconds, n) {
+    const label = event.shots > 1 ? h('div', { class: 'muted' }, t('booth.shot_of', { n, total: event.shots })) : '';
+    setOverlay(label, h('div', { class: 'big' }, t('booth.get_ready')));
+    await sleep(900);
+    for (let s = seconds; s >= 1; s--) {
+      setOverlay(label, h('div', { class: 'big' }, String(s)));
+      await sleep(1000);
+    }
+  }
+
+  async function runSession() {
+    if (mode !== 'ready') return;
+    mode = 'run';
+    const photos = [];
+    try {
+      const s = await api(`/api/booth/${code}/sessions`, { method: 'POST' });
+      session = s.sessionId;
+      for (let i = 1; i <= event.shots; i++) {
+        await countdown(event.countdown, i);
+        setOverlay(h('div', { class: 'big' }, t('booth.smile')));
+        const wait = waitForPhoto(i, 90000);
+        wait.catch(() => {});
+        try {
+          await api(`/api/booth/${code}/trigger`, { method: 'POST', body: { sessionId: session, idx: i } });
+        } catch (ex) { waiters.delete(i); throw ex; }
+        photos.push(await wait);
+        setOverlay(h('div', { class: 'big' }, t('booth.processing')));
+        if (i < event.shots) await sleep(1000);
+      }
+      showResult(photos);
+    } catch (err) {
+      showError(err);
+    }
+  }
+
+  function showError(err) {
+    mode = 'ready';
+    const msg = err && err.code === 'timeout' ? t('error.timeout') : errorText(err);
+    setOverlay(
+      h('p', { class: 'big' }, msg),
+      h('button', { class: 'primary startbtn', onclick: showReady }, t('common.back')),
+    );
+    if (!stage.contains(overlay)) stage.replaceChildren(previewImg, overlay);
+  }
+
+  function showResult(photos) {
+    mode = 'result';
+    const msg = h('p', { class: 'msg', role: 'status' });
+    const email = h('input', { type: 'email', required: true, autocomplete: 'email', maxlength: 254, 'aria-label': t('booth.email.label'), placeholder: t('booth.email.label') });
+    const consent = h('input', { type: 'checkbox', required: true });
+    const send = h('button', { class: 'primary', type: 'submit' }, t('booth.email.send'));
+    const form = h('form', { class: 'mail' },
+      email,
+      h('label', { class: 'check' }, consent, h('span', {}, t('booth.email.consent', { days: event.retentionDays }))),
+      send, msg);
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      msg.className = 'msg';
+      msg.textContent = t('booth.email.sending');
+      send.disabled = true;
+      try {
+        const r = await api(`/api/booth/${code}/email`, { method: 'POST', body: { sessionId: session, email: email.value, consent: consent.checked, lang: PB.getLang() } });
+        msg.className = 'msg ok';
+        msg.textContent = r.status === 'skipped' ? t('booth.email.skipped') : t('booth.email.sent');
+      } catch (ex) {
+        msg.className = 'msg error';
+        msg.textContent = errorText(ex);
+      } finally { send.disabled = false; }
+    });
+    stage.replaceChildren(
+      h('h1', {}, t('booth.result.title')),
+      h('div', { class: 'results' }, photos.map((p) => h('img', { src: `/p/${p.token}`, alt: '' }))),
+      form,
+      h('div', { class: 'row' },
+        h('button', { type: 'button', onclick: retake }, t('booth.retake')),
+        h('button', { type: 'button', onclick: showReady }, t('booth.done'))),
+    );
+  }
+
+  async function retake() {
+    const old = session;
+    showReady();
+    if (old) { try { await api(`/api/booth/${code}/sessions/${old}/discard`, { method: 'POST' }); } catch { /* best effort */ } }
+    runSession();
+  }
+
+  function onCamera(connected) {
+    cameraOn = connected;
+    updateStatus();
+    if (mode === 'pair' && connected) showReady();
+    else if (mode === 'ready' && !connected) showPairing();
+  }
+
+  function connect() {
+    es = new EventSource(`/api/booth/${code}/stream`);
+    es.addEventListener('camera', (e) => onCamera(JSON.parse(e.data).connected));
+    es.addEventListener('preview', (e) => { previewImg.src = `data:image/jpeg;base64,${JSON.parse(e.data).img}`; previewImg.hidden = false; });
+    es.addEventListener('photo', (e) => { const d = JSON.parse(e.data); waiters.get(d.idx)?.resolve(d); });
+    es.onerror = () => {
+      // CLOSED means the server refused the stream (e.g. restart or expired login): start over.
+      if (es.readyState === EventSource.CLOSED) setTimeout(start, 3000);
+    };
+  }
+
+  async function start() {
+    try {
+      es?.close();
+      code = (await api(`/api/events/${eventId}/booth`, { method: 'POST' })).code;
+      cameraOn = false;
+      updateStatus();
+      if (mode !== 'run') showPairing();
+      connect();
+    } catch (ex) {
+      stage.replaceChildren(h('p', { class: 'big' }, errorText(ex)));
+      setTimeout(start, 5000);
+    }
+  }
+
+  updateStatus();
+  start();
+})();

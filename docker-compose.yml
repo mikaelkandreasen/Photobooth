@@ -1,0 +1,28 @@
+# Deploy with Dockhand (or `docker compose up -d`).
+# Set the variables below in the stack's environment (Dockhand) or in a .env file next to this file.
+services:
+  photobooth:
+    image: ghcr.io/mikaelkandreasen/photobooth:${PHOTOBOOTH_VERSION:-latest}
+    build:
+      context: .
+      args:
+        GIT_SHA: ${GIT_SHA:-dev}
+    container_name: photobooth
+    restart: unless-stopped
+    ports:
+      - "${HOST_PORT:-8085}:3000"
+    environment:
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      PUBLIC_URL: ${PUBLIC_URL:-https://photobooth.saem.dk}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      DEFAULT_LANG: ${DEFAULT_LANG:-en}
+      BREVO_API_KEY: ${BREVO_API_KEY:-}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
+      MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Photobooth}
+      TZ: ${TZ:-Europe/Copenhagen}
+    volumes:
+      - photobooth-data:/data
+
+volumes:
+  photobooth-data:

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en" data-title="login.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Photobooth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<main class="login">
+  <h1 data-i18n="login.title">Sign in</h1>
+  <form class="card" id="form">
+    <label for="pw" data-i18n="login.password">Password</label>
+    <input id="pw" type="password" autocomplete="current-password" autofocus required>
+    <p class="error" id="err" role="alert"></p>
+    <button class="primary" type="submit" data-i18n="login.submit">Sign in</button>
+  </form>
+</main>
+<script src="/assets/common.js"></script>
+<script src="/assets/login.js"></script>
+</body>
+</html>

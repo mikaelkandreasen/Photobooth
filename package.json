@@ -1,0 +1,16 @@
+{
+  "name": "photobooth",
+  "version": "0.1.0",
+  "description": "Self-hosted photo booth: use an Android phone as the camera and any browser as the booth display, relayed through your own server.",
+  "private": true,
+  "license": "UNLICENSED",
+  "main": "src/server.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.js",
+    "dev": "ADMIN_PASSWORD=admin node --disable-warning=ExperimentalWarning --watch src/server.js",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  }
+}

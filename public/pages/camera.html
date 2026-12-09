@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en" data-title="camera.title">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Photobooth</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="camera">
+<video id="video" playsinline muted autoplay></video>
+<div class="flash" id="flash"></div>
+<div class="hud top"><div id="state"></div><div class="muted" id="sub"></div></div>
+<div class="hud bottom">
+  <div><div id="res" class="muted"></div><div class="muted" data-i18n="camera.keep_open">Keep this page open and the screen on.</div></div>
+  <div class="row"><img class="thumb" id="thumb" alt=""><button id="switch" type="button" data-i18n="camera.switch">Switch camera</button></div>
+</div>
+<form class="entry" id="entry">
+  <h1 data-i18n="camera.title">Camera</h1>
+  <p data-i18n="camera.enter_code">Enter the code shown on the booth screen</p>
+  <input id="code" maxlength="8" autocomplete="off" autocapitalize="characters" inputmode="text" aria-label="Code">
+  <p class="error" id="err" role="alert"></p>
+  <button class="primary" type="submit" data-i18n="camera.connect">Connect</button>
+</form>
+<script src="/assets/common.js"></script>
+<script src="/assets/camera.js"></script>
+</body>
+</html>

@@ -1,0 +1,513 @@
+'use strict';
+
+const http = require('node:http');
+const fs = require('node:fs');
+const path = require('node:path');
+const { loadConfig } = require('./config');
+const { openDb, audit } = require('./db');
+const { makeAuth } = require('./auth');
+const { Hub } = require('./hub');
+const { buildMail, sendMail } = require('./mail');
+const { purgeExpired, deleteSession, deleteEvent } = require('./retention');
+const U = require('./util');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const CHANGELOG = path.join(__dirname, '..', 'CHANGELOG.md');
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function createApp(overrides = {}) {
+  const cfg = { ...loadConfig(), ...overrides };
+  if (!cfg.adminPassword) {
+    if (cfg.production) throw new Error('ADMIN_PASSWORD must be set');
+    cfg.adminPassword = 'admin';
+    console.warn('[warn] ADMIN_PASSWORD not set - using the insecure development default "admin"');
+  }
+  fs.mkdirSync(path.join(cfg.dataDir, 'photos'), { recursive: true });
+  const db = openDb(path.join(cfg.dataDir, 'photobooth.db'));
+  const auth = makeAuth(cfg);
+  const hub = new Hub();
+
+  const loginLimiter = limiterFor(5, 10 * 60 * 1000);
+  const codeLimiter = limiterFor(20, 10 * 60 * 1000);
+  const mailLimiter = limiterFor(15, 60 * 60 * 1000);
+  function limiterFor(n, ms) { return U.limiter(n, ms); }
+
+  // ---------------------------------------------------------------- helpers
+  const row = (sql, ...args) => db.prepare(sql).get(...args);
+  const rows = (sql, ...args) => db.prepare(sql).all(...args);
+  const run = (sql, ...args) => db.prepare(sql).run(...args);
+
+  const eventOut = (e) => ({
+    id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
+    lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
+  });
+
+  function parseEventInput(b) {
+    const name = String(b.name ?? '').trim();
+    if (!name || name.length > 100) throw U.httpError(400, 'invalid_name');
+    const num = (v, min, max, code) => {
+      const n = Number(v);
+      if (!Number.isInteger(n) || n < min || n > max) throw U.httpError(400, code);
+      return n;
+    };
+    const lang = b.lang === 'da' ? 'da' : 'en';
+    const subject = String(b.emailSubject ?? '').slice(0, 200);
+    const body = String(b.emailBody ?? '').slice(0, 2000);
+    return {
+      name,
+      shots: num(b.shots ?? 1, 1, 4, 'invalid_shots'),
+      countdown: num(b.countdown ?? 3, 0, 10, 'invalid_countdown'),
+      retention: num(b.retentionDays ?? cfg.retentionDays, 1, 365, 'invalid_retention'),
+      lang, subject, body,
+    };
+  }
+
+  function isHttps(req) {
+    return req.headers['x-forwarded-proto'] === 'https' || /"scheme":"https"/.test(String(req.headers['cf-visitor'] || ''));
+  }
+
+  function sameOrigin(req) {
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    let host;
+    try { host = new URL(origin).host; } catch { return false; }
+    const allowed = [req.headers.host, req.headers['x-forwarded-host']].filter(Boolean);
+    if (cfg.publicUrl) { try { allowed.push(new URL(cfg.publicUrl).host); } catch { /* ignore */ } }
+    return allowed.includes(host);
+  }
+
+  const isAdmin = (req) => auth.verify(U.parseCookies(req.headers.cookie)[auth.COOKIE]);
+
+  function boothByCode(rawCode) {
+    const code = U.normalizeCode(rawCode);
+    if (!code) return null;
+    return row('SELECT b.code AS code, e.* FROM booths b JOIN events e ON e.id = b.event_id WHERE b.code = ?', code);
+  }
+
+  function requireBooth(ctx) {
+    const ip = ctx.ip;
+    if (codeLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    const booth = boothByCode(ctx.params.code);
+    if (!booth) { codeLimiter.record(ip); throw U.httpError(404, 'unknown_code'); }
+    return booth;
+  }
+
+  function sendFile(res, abs, { download, name } = {}) {
+    let stat;
+    try { stat = fs.statSync(abs); } catch { throw U.httpError(404, 'not_found'); }
+    const headers = {
+      'Content-Type': MIME[path.extname(abs)] || 'image/jpeg',
+      'Content-Length': stat.size,
+      'Cache-Control': 'private, no-store',
+    };
+    if (download) headers['Content-Disposition'] = `attachment; filename="${name}"`;
+    res.writeHead(200, headers);
+    fs.createReadStream(abs).pipe(res);
+  }
+
+  const photoAbs = (rel) => {
+    const root = path.resolve(cfg.dataDir, 'photos');
+    const abs = path.resolve(cfg.dataDir, rel);
+    if (!abs.startsWith(root + path.sep)) throw U.httpError(404, 'not_found');
+    return abs;
+  };
+
+  function storeJpeg(rel, buf) {
+    const abs = photoAbs(rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    const tmp = `${abs}.tmp`;
+    fs.writeFileSync(tmp, buf);
+    fs.renameSync(tmp, abs);
+  }
+
+  // ---------------------------------------------------------------- routes
+  const routes = [];
+  function route(method, pattern, opts, handler) {
+    const keys = [];
+    const re = new RegExp('^' + pattern.replace(/:([a-zA-Z]+)/g, (_, k) => { keys.push(k); return '([^/]+)'; }) + '/?$');
+    routes.push({ method, re, keys, opts, handler });
+  }
+  const ADMIN = { auth: 'admin' };
+  const PUBLIC = { auth: 'none' };
+  const page = (file) => ({ auth: 'none', page: file });
+  const adminPage = (file) => ({ auth: 'admin', page: file });
+
+  // --- pages
+  route('GET', '/', PUBLIC, ({ res }) => { res.writeHead(302, { Location: '/admin' }); res.end(); });
+  route('GET', '/login', page('login.html'), null);
+  route('GET', '/admin', adminPage('admin.html'), null);
+  route('GET', '/booth/:id', adminPage('booth.html'), null);
+  route('GET', '/gallery/:id', adminPage('gallery.html'), null);
+  route('GET', '/audit', adminPage('audit.html'), null);
+  route('GET', '/about', adminPage('about.html'), null);
+  route('GET', '/c', page('camera.html'), null);
+  route('GET', '/c/:code', page('camera.html'), null);
+
+  // --- static assets
+  route('GET', '/assets/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'assets', params.file));
+  route('GET', '/i18n/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'i18n', params.file));
+  function serveStatic(res, dir, file) {
+    if (!/^[A-Za-z0-9._-]+$/.test(file)) throw U.httpError(404, 'not_found');
+    const abs = path.join(PUBLIC_DIR, dir, file);
+    let data;
+    try { data = fs.readFileSync(abs); } catch { throw U.httpError(404, 'not_found'); }
+    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  }
+
+  // --- health / version
+  route('GET', '/healthz', PUBLIC, ({ res }) => {
+    row('SELECT 1 AS ok');
+    U.sendJson(res, 200, { ok: true, version: cfg.version });
+  });
+  route('GET', '/api/version', PUBLIC, ({ res }) => U.sendJson(res, 200, { version: cfg.version, build: cfg.gitSha }));
+  route('GET', '/api/changelog', ADMIN, ({ res }) => {
+    let text = '';
+    try { text = fs.readFileSync(CHANGELOG, 'utf8'); } catch { /* optional */ }
+    res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8', 'Cache-Control': 'no-store' });
+    res.end(text);
+  });
+
+  // --- admin session
+  route('POST', '/api/login', PUBLIC, async ({ req, res, ip }) => {
+    if (loginLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    const body = await U.readJson(req);
+    if (!auth.checkPassword(body.password)) {
+      loginLimiter.record(ip);
+      audit(db, 'anonymous', ip, 'login_failed');
+      throw U.httpError(401, 'wrong_password');
+    }
+    loginLimiter.reset(ip);
+    audit(db, 'admin', ip, 'login');
+    res.setHeader('Set-Cookie', auth.cookieHeader(auth.issue(), isHttps(req)));
+    U.sendJson(res, 200, { ok: true });
+  });
+  route('POST', '/api/logout', PUBLIC, ({ req, res }) => {
+    res.setHeader('Set-Cookie', auth.cookieHeader('', isHttps(req)));
+    U.sendJson(res, 200, { ok: true });
+  });
+  route('GET', '/api/me', PUBLIC, ({ req, res }) => U.sendJson(res, 200, { authenticated: !!isAdmin(req), version: cfg.version }));
+
+  // --- events
+  route('GET', '/api/events', ADMIN, ({ res }) => {
+    const list = rows('SELECT * FROM events ORDER BY created_at DESC').map((e) => ({
+      ...eventOut(e),
+      sessionCount: row('SELECT COUNT(*) AS n FROM sessions WHERE event_id = ?', e.id).n,
+      photoCount: row('SELECT COUNT(*) AS n FROM photos WHERE event_id = ? AND web_path IS NOT NULL', e.id).n,
+    }));
+    U.sendJson(res, 200, { events: list, defaults: { retentionDays: cfg.retentionDays, lang: cfg.defaultLang } });
+  });
+  route('POST', '/api/events', ADMIN, async ({ req, res, ip }) => {
+    const v = parseEventInput(await U.readJson(req));
+    const id = U.uuid();
+    run(
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body) VALUES (?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body,
+    );
+    audit(db, 'admin', ip, 'event_created', { id, name: v.name });
+    U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
+  });
+  route('GET', '/api/events/:id', ADMIN, ({ res, params }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    U.sendJson(res, 200, eventOut(e));
+  });
+  route('PUT', '/api/events/:id', ADMIN, async ({ req, res, params, ip }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    const v = parseEventInput(await U.readJson(req));
+    run(
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, params.id,
+    );
+    audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
+    U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
+  });
+  route('DELETE', '/api/events/:id', ADMIN, ({ res, params, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const counts = deleteEvent(db, cfg.dataDir, params.id);
+    audit(db, 'admin', ip, 'event_deleted', { id: params.id, name: e.name, ...counts });
+    U.sendJson(res, 200, { ok: true });
+  });
+
+  // --- gallery (admin)
+  route('GET', '/api/events/:id/gallery', ADMIN, ({ res, params }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const sessions = rows('SELECT id, created_at FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
+      .map((s) => ({
+        id: s.id,
+        createdAt: s.created_at,
+        emailsSent: row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n,
+        photos: rows('SELECT id, idx, web_bytes, orig_bytes, orig_w, orig_h, orig_path FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id)
+          .map((p) => ({ id: p.id, idx: p.idx, webBytes: p.web_bytes, origBytes: p.orig_bytes, w: p.orig_w, h: p.orig_h, hasOriginal: !!p.orig_path })),
+      }))
+      .filter((s) => s.photos.length);
+    U.sendJson(res, 200, { event: eventOut(e), sessions });
+  });
+  route('GET', '/api/photos/:id/:variant', ADMIN, ({ res, params }) => {
+    const p = row('SELECT * FROM photos WHERE id = ?', params.id);
+    if (!p) throw U.httpError(404, 'not_found');
+    if (params.variant === 'web') return sendFile(res, photoAbs(p.web_path));
+    if (params.variant === 'original') {
+      if (!p.orig_path) throw U.httpError(404, 'not_found');
+      return sendFile(res, photoAbs(p.orig_path), { download: true, name: `photo-${p.event_id.slice(0, 8)}-${p.id.slice(0, 8)}.jpg` });
+    }
+    throw U.httpError(404, 'not_found');
+  });
+  route('DELETE', '/api/sessions/:id', ADMIN, ({ res, params, ip }) => {
+    const s = row('SELECT event_id FROM sessions WHERE id = ?', params.id);
+    if (!s) throw U.httpError(404, 'not_found');
+    const photos = deleteSession(db, cfg.dataDir, params.id);
+    audit(db, 'admin', ip, 'session_deleted', { session: params.id, event: s.event_id, photos });
+    U.sendJson(res, 200, { ok: true });
+  });
+
+  // Public, unguessable link (used in emails when photos are too large to attach).
+  route('GET', '/p/:token', PUBLIC, ({ res, params }) => {
+    const p = row('SELECT web_path FROM photos WHERE token = ?', params.token);
+    if (!p || !p.web_path) throw U.httpError(404, 'not_found');
+    sendFile(res, photoAbs(p.web_path));
+  });
+
+  // --- audit log
+  route('GET', '/api/audit', ADMIN, ({ res, query }) => {
+    const before = Number(query.get('before')) || Number.MAX_SAFE_INTEGER;
+    const limit = Math.min(Number(query.get('limit')) || 100, 500);
+    const entries = rows('SELECT * FROM audit_log WHERE id < ? ORDER BY id DESC LIMIT ?', before, limit)
+      .map((r) => ({ id: r.id, ts: r.ts, actor: r.actor, ip: r.ip, action: r.action, detail: r.detail ? JSON.parse(r.detail) : null }));
+    U.sendJson(res, 200, { entries });
+  });
+
+  // --- booth (admin side of the relay)
+  route('POST', '/api/events/:id/booth', ADMIN, ({ res, params, ip }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    let code;
+    do { code = U.pairingCode(); } while (row('SELECT code FROM booths WHERE code = ?', code));
+    run('INSERT INTO booths (code, event_id, created_at) VALUES (?,?,?)', code, params.id, Date.now());
+    audit(db, 'admin', ip, 'booth_opened', { event: params.id });
+    U.sendJson(res, 201, { code });
+  });
+
+  route('GET', '/api/booth/:code/stream', ADMIN, ({ res, params }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    hub.open(`b:${booth.code}`, res);
+    Hub.send(res, 'camera', { connected: hub.count(`c:${booth.code}`) > 0 });
+  });
+
+  route('POST', '/api/booth/:code/sessions', ADMIN, ({ res, params }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    const id = U.uuid();
+    run('INSERT INTO sessions (id, event_id, created_at) VALUES (?,?,?)', id, booth.id, Date.now());
+    U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown });
+  });
+
+  route('POST', '/api/booth/:code/trigger', ADMIN, async ({ req, res, params }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    const b = await U.readJson(req);
+    const idx = Number(b.idx);
+    if (!Number.isInteger(idx) || idx < 1 || idx > booth.shots) throw U.httpError(400, 'invalid_idx');
+    const s = row('SELECT id FROM sessions WHERE id = ? AND event_id = ?', String(b.sessionId), booth.id);
+    if (!s) throw U.httpError(404, 'unknown_session');
+    if (!hub.count(`c:${booth.code}`)) throw U.httpError(409, 'no_camera');
+    run('DELETE FROM photos WHERE session_id = ? AND idx = ? AND web_path IS NULL', s.id, idx);
+    const photoId = U.uuid();
+    run('INSERT INTO photos (id, session_id, event_id, idx, token, created_at) VALUES (?,?,?,?,?,?)', photoId, s.id, booth.id, idx, U.token(), Date.now());
+    hub.publish(`c:${booth.code}`, 'capture', { photoId, idx, shots: booth.shots });
+    U.sendJson(res, 200, { photoId });
+  });
+
+  route('POST', '/api/booth/:code/sessions/:sid/discard', ADMIN, ({ res, params, ip }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    if (!row('SELECT id FROM sessions WHERE id = ? AND event_id = ?', params.sid, booth.id)) throw U.httpError(404, 'unknown_session');
+    const photos = deleteSession(db, cfg.dataDir, params.sid);
+    audit(db, 'admin', ip, 'session_discarded', { session: params.sid, event: booth.id, photos });
+    U.sendJson(res, 200, { ok: true });
+  });
+
+  route('POST', '/api/booth/:code/email', ADMIN, async ({ req, res, params, ip }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    const b = await U.readJson(req);
+    const to = String(b.email ?? '').trim();
+    if (!EMAIL_RE.test(to) || to.length > 254) throw U.httpError(400, 'invalid_email');
+    if (b.consent !== true) throw U.httpError(400, 'consent_required');
+    const s = row('SELECT id FROM sessions WHERE id = ? AND event_id = ?', String(b.sessionId), booth.id);
+    if (!s) throw U.httpError(404, 'unknown_session');
+    if (mailLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    if (row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n >= 3) {
+      throw U.httpError(429, 'mail_limit_session');
+    }
+    const photos = rows('SELECT id, idx, token, web_path, web_bytes FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id);
+    if (!photos.length) throw U.httpError(409, 'no_photos');
+    mailLimiter.record(ip);
+
+    const lang = b.lang === 'da' ? 'da' : booth.lang;
+    const totalBytes = photos.reduce((n, p) => n + (p.web_bytes || 0), 0);
+    const attach = totalBytes <= cfg.mailMaxAttachBytes;
+    let links;
+    if (!attach) {
+      if (!cfg.publicUrl) throw U.httpError(500, 'public_url_required');
+      links = photos.map((p) => `${cfg.publicUrl}/p/${p.token}`);
+    }
+    const mail = buildMail({ event: booth, lang, retentionDays: booth.retention_days, links });
+    let status = 'sent';
+    let error = null;
+    try {
+      const r = await sendMail(cfg, {
+        to, ...mail,
+        attachments: attach ? photos.map((p) => ({ name: `photo-${p.idx}.jpg`, content: fs.readFileSync(photoAbs(p.web_path)) })) : [],
+      });
+      status = r.status;
+    } catch (err) {
+      status = 'failed';
+      error = String(err.message).slice(0, 300);
+    }
+    run('INSERT INTO email_log (session_id, event_id, to_email, status, error, created_at) VALUES (?,?,?,?,?,?)', s.id, booth.id, to, status, error, Date.now());
+    // The audit log deliberately contains no email address.
+    audit(db, 'guest', ip, status === 'failed' ? 'email_failed' : 'email_sent', { event: booth.id, session: s.id, status, mode: attach ? 'attachments' : 'links' });
+    if (status === 'failed') throw U.httpError(502, 'mail_failed');
+    U.sendJson(res, 200, { ok: true, status });
+  });
+
+  // --- camera (phone side of the relay; authenticated by the pairing code)
+  route('GET', '/api/camera/:code/stream', PUBLIC, (ctx) => {
+    const booth = requireBooth(ctx);
+    const key = `c:${booth.code}`;
+    hub.closeAll(key, 'replaced'); // the newest phone wins
+    hub.open(key, ctx.res, () => {
+      if (!hub.count(key)) hub.publish(`b:${booth.code}`, 'camera', { connected: false });
+    });
+    Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang } });
+    hub.publish(`b:${booth.code}`, 'camera', { connected: true });
+  });
+
+  route('POST', '/api/camera/:code/preview', PUBLIC, async (ctx) => {
+    const booth = requireBooth(ctx);
+    const buf = await U.readBody(ctx.req, cfg.maxPreviewBytes);
+    if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
+    const watching = hub.publish(`b:${booth.code}`, 'preview', { img: buf.toString('base64') }) > 0;
+    U.sendJson(ctx.res, 200, { watching });
+  });
+
+  route('POST', '/api/camera/:code/photo', PUBLIC, async (ctx) => {
+    const booth = requireBooth(ctx);
+    const variant = ctx.query.get('variant');
+    if (variant !== 'web' && variant !== 'orig') throw U.httpError(400, 'invalid_variant');
+    const p = row('SELECT * FROM photos WHERE id = ? AND event_id = ?', String(ctx.query.get('photo')), booth.id);
+    if (!p) throw U.httpError(404, 'unknown_photo'); // only slots issued by the booth can be filled
+    if ((variant === 'web' && p.web_path) || (variant === 'orig' && p.orig_path)) throw U.httpError(409, 'already_uploaded');
+    const buf = await U.readBody(ctx.req, variant === 'web' ? cfg.maxWebBytes : cfg.maxOriginalBytes);
+    if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
+    const rel = path.join('photos', booth.id, p.session_id, `${p.id}-${variant}.jpg`);
+    storeJpeg(rel, buf);
+    if (variant === 'web') {
+      run('UPDATE photos SET web_path = ?, web_bytes = ? WHERE id = ?', rel, buf.length, p.id);
+      hub.publish(`b:${booth.code}`, 'photo', { photoId: p.id, idx: p.idx, token: p.token });
+    } else {
+      const dim = (k) => { const n = parseInt(ctx.query.get(k), 10); return Number.isFinite(n) && n > 0 && n < 100000 ? n : null; };
+      run('UPDATE photos SET orig_path = ?, orig_bytes = ?, orig_w = ?, orig_h = ? WHERE id = ?', rel, buf.length, dim('w'), dim('h'), p.id);
+      hub.publish(`b:${booth.code}`, 'original', { photoId: p.id, idx: p.idx });
+    }
+    U.sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // ---------------------------------------------------------------- dispatcher
+  const CSP = "default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'";
+
+  async function handle(req, res) {
+    const ip = U.clientIp(req);
+    const url = new URL(req.url, 'http://localhost');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    res.setHeader('Content-Security-Policy', CSP);
+    try {
+      const method = req.method === 'HEAD' ? 'GET' : req.method;
+      let matched = null;
+      let pathMatched = false;
+      for (const r of routes) {
+        const m = r.re.exec(url.pathname);
+        if (!m) continue;
+        pathMatched = true;
+        if (r.method !== method) continue;
+        const params = {};
+        r.keys.forEach((k, i) => { params[k] = decodeURIComponent(m[i + 1]); });
+        matched = { r, params };
+        break;
+      }
+      if (!matched) throw U.httpError(pathMatched ? 405 : 404, pathMatched ? 'method_not_allowed' : 'not_found');
+      const { r, params } = matched;
+
+      if (method !== 'GET' && !sameOrigin(req)) throw U.httpError(403, 'bad_origin');
+      const admin = isAdmin(req);
+      if (r.opts.auth === 'admin' && !admin) {
+        if (r.opts.page) {
+          res.writeHead(302, { Location: `/login?next=${encodeURIComponent(url.pathname)}` });
+          return res.end();
+        }
+        throw U.httpError(401, 'unauthorized');
+      }
+      if (r.opts.page) {
+        const html = fs.readFileSync(path.join(PUBLIC_DIR, 'pages', r.opts.page));
+        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+        return res.end(html);
+      }
+      await r.handler({ req, res, params, query: url.searchParams, ip, admin });
+    } catch (err) {
+      if (res.headersSent) { res.end(); return; }
+      const status = err.status || 500;
+      if (status >= 500) console.error('[error]', req.method, req.url, err);
+      U.sendJson(res, status, { error: err.status ? err.code : 'internal_error' });
+    }
+  }
+
+  const server = http.createServer(handle);
+  server.keepAliveTimeout = 65000;
+
+  const purge = () => {
+    try { return purgeExpired({ db, dataDir: cfg.dataDir }); } catch (err) { console.error('[purge]', err); return null; }
+  };
+  const purgeTimer = setInterval(purge, 60 * 60 * 1000);
+  purgeTimer.unref();
+
+  return {
+    cfg, db, server, hub, purge,
+    listen(port = cfg.port) {
+      purge();
+      return new Promise((resolve) => server.listen(port, () => resolve(server.address().port)));
+    },
+    close() {
+      clearInterval(purgeTimer);
+      hub.shutdown();
+      return new Promise((resolve) => {
+        server.close(() => { db.close(); resolve(); });
+        server.closeAllConnections?.();
+      });
+    },
+  };
+}
+
+if (require.main === module) {
+  const app = createApp();
+  app.listen().then((port) => {
+    console.log(`Photobooth v${app.cfg.version} (${app.cfg.gitSha}) listening on :${port}, data in ${app.cfg.dataDir}`);
+  });
+  const stop = () => app.close().then(() => process.exit(0));
+  process.on('SIGTERM', stop);
+  process.on('SIGINT', stop);
+}
+
+module.exports = { createApp };
