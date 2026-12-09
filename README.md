@@ -83,6 +83,23 @@ and on the **About** page together with the change log, and at `/api/version`.
 | `MAIL_MAX_ATTACH_BYTES` | 3000000 | Above this the mail contains links instead of attachments |
 | `PORT`, `DATA_DIR` | 3000, `./data` | Listen port and data directory |
 
+## Hardening checklist
+
+- **Cloudflare Access (recommended):** in Zero Trust create a self-hosted application for `photobooth.saem.dk`
+  with an *Allow* policy for your email (one-time PIN). Add *Bypass* policies for the paths guests and the
+  phone need: `/c/*`, `/api/camera/*`, `/p/*`, `/assets/*`, `/i18n/*`, `/brand/*`, `/fonts/*`, `/event-logo/*`.
+  The booth computer passes Access once, then runs on its own booth token.
+- **Do not expose the app port.** Use `BIND_ADDRESS=127.0.0.1` when the tunnel runs on the same host, or block
+  the port in your firewall, so everything goes through Cloudflare.
+- Use a long random `ADMIN_PASSWORD` and `SESSION_SECRET`; change `SESSION_SECRET` to sign out all booth tokens.
+- Rebuild the image now and then (Dockhand: redeploy) to pick up `node:22-alpine` security updates.
+
+## Phone camera
+
+Open `/c` on the phone once and enter the booth code. The phone remembers it, keeps the screen awake and
+goes black; reopening the page reconnects by itself. Another phone cannot take over while it is connected
+(or was connected in the last 2 minutes). Tap the black screen to see the status, **Disconnect** to unpair.
+
 ## Booth mode, gallery and touch
 
 Click **Open booth** on the booth computer. That browser becomes a kiosk: it can run this event's booth and

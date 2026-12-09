@@ -18,7 +18,20 @@
   const errEl = $('err');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-  let code = (location.pathname.split('/')[2] || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const store = {
+    get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+    set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch { /* optional */ } },
+  };
+  // Random id that identifies this phone to the server, so it can always reconnect to its own booth
+  // while another phone cannot take it over.
+  let cid = store.get('pb_cid');
+  if (!cid || !/^[A-Za-z0-9_-]{8,64}$/.test(cid)) {
+    cid = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
+    store.set('pb_cid', cid);
+  }
+  const cleanCode = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  // The code comes from the URL, else from the last successful pairing: reopening the page reconnects by itself.
+  let code = cleanCode(location.pathname.split('/')[2]) || cleanCode(store.get('pb_code'));
   let facing = 'environment';
   let stream = null;
   let track = null;
@@ -46,6 +59,17 @@
     try { await navigator.wakeLock?.request('screen'); } catch { /* optional */ }
   }
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') keepAwake(); });
+  setInterval(() => { if (running && document.visibilityState === 'visible') keepAwake(); }, 60000);
+
+  // Once paired the phone is a fixed camera: the screen goes black (saves power, nothing to operate).
+  // Tapping it shows the status for a few seconds.
+  const dark = $('dark');
+  let darkTimer = null;
+  function darkenSoon(ms = 6000) {
+    clearTimeout(darkTimer);
+    darkTimer = setTimeout(() => { if (running) dark.hidden = false; }, ms);
+  }
+  dark.addEventListener('click', () => { dark.hidden = true; darkenSoon(10000); });
 
   async function takeFull() {
     if (track && 'ImageCapture' in window) {
@@ -121,6 +145,7 @@
     } finally {
       capturing = false;
       setState(t('camera.ready'));
+      darkenSoon();
     }
   }
 
@@ -134,7 +159,7 @@
         ctx.drawImage(video, 0, 0, c.width, c.height);
         const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.55));
         try {
-          const res = await fetch(`/api/camera/${code}/preview`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob });
+          const res = await fetch(`/api/camera/${code}/preview`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Client': cid }, body: blob });
           watching = !!(await res.json()).watching;
         } catch { /* ignore */ }
       }
@@ -144,6 +169,8 @@
 
   function stop() {
     running = false;
+    clearTimeout(darkTimer);
+    dark.hidden = true;
     es?.close();
   }
 
@@ -166,18 +193,25 @@
     keepAwake();
     setState(t('camera.connecting'));
     es?.close();
-    es = new EventSource(`/api/camera/${code}/stream`);
+    es = new EventSource(`/api/camera/${code}/stream?cid=${cid}`);
     es.addEventListener('hello', (e) => {
       const d = JSON.parse(e.data);
       entry.style.display = 'none';
       setState(t('camera.ready'));
       setSub(t('camera.connected', { event: d.event.name }));
+      store.set('pb_code', code);
       if (!running) { running = true; previewLoop(); }
+      darkenSoon();
+    });
+    es.addEventListener('locked', () => {
+      es.close();
+      store.set('pb_code', null);
+      showEntry(t('camera.locked'));
     });
     es.addEventListener('capture', (e) => onCapture(JSON.parse(e.data)));
     es.addEventListener('replaced', () => { stop(); setState(t('camera.replaced')); });
     es.onerror = () => {
-      if (es.readyState === EventSource.CLOSED) showEntry(t('error.unknown_code'));
+      if (es.readyState === EventSource.CLOSED) { store.set('pb_code', null); showEntry(t('error.unknown_code')); }
       else setSub(t('camera.reconnecting'));
     };
   }
@@ -189,9 +223,16 @@
 
   entry.addEventListener('submit', (e) => {
     e.preventDefault();
-    code = $('code').value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    code = cleanCode($('code').value);
     history.replaceState(null, '', `/c/${code}${location.search}`);
     connect();
+  });
+
+  $('unpair').addEventListener('click', () => {
+    store.set('pb_code', null);
+    history.replaceState(null, '', '/c');
+    code = '';
+    showEntry('');
   });
 
   window.addEventListener('pagehide', stop);

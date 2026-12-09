@@ -4,6 +4,22 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.3.1] - 2026-12-09
+
+### Security
+- Camera pairing lock: a paired phone owns the booth. Another phone is refused while the owner is connected
+  or was seen in the last 2 minutes (the refusal is audited). The owning phone identifies itself with a random
+  id kept in its browser and can always reconnect; preview frames are only accepted from it.
+- Client IP: proxy headers (`CF-Connecting-IP`, `X-Forwarded-For`) are only trusted when the TCP peer is a
+  private or loopback address, so rate limits cannot be dodged by faking a header from outside.
+- `BIND_ADDRESS` (compose) lets you publish the port on `127.0.0.1` only.
+
+### Changed
+- Phone camera page: remembers the booth code and reconnects by itself when reopened, keeps the screen awake,
+  and shows a black screen once paired (tap to show the status for a few seconds). New "Disconnect" button.
+- Booth: a round camera button is always visible (also in the gallery). On the booth it takes a photo; in the
+  gallery it goes back to the photo screen. It replaces the big start button.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

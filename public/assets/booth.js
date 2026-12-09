@@ -35,13 +35,20 @@
     clearTimeout(idleTimer);
     if (mode === 'result') idleTimer = setTimeout(() => { if (mode === 'result') showReady(); }, IDLE_MS);
   }
+  const shoot = document.getElementById('shoot');
   function setMode(m) {
     mode = m;
+    shoot.disabled = m === 'pair' || m === 'run';
     homeBtn.hidden = m !== 'result'; // always a way back to the start from the result screen
     clearTimeout(idleTimer);
     if (m === 'result') armIdle();
   }
   homeBtn.addEventListener('click', () => { if (mode === 'result') showReady(); });
+  // The round camera button is always on screen: from the ready or result screen it starts a new photo.
+  shoot.addEventListener('click', () => {
+    if (mode === 'result') showReady();
+    if (mode === 'ready') runSession();
+  });
   ['pointerdown', 'keydown', 'input'].forEach((ev) => stage.addEventListener(ev, armIdle));
   let session = null;
   const waiters = new Map();
@@ -76,7 +83,7 @@
   function showReady() {
     setMode('ready');
     session = null;
-    setOverlay(h('button', { class: 'primary startbtn', onclick: runSession }, t('booth.start')));
+    setOverlay(h('p', { class: 'hint' }, t('booth.ready_hint')));
     stage.replaceChildren(previewImg, overlay);
   }
 

@@ -29,7 +29,15 @@ function httpError(status, code) {
 // Behind Cloudflare the real client IP is in CF-Connecting-IP. These headers can be
 // spoofed if the container port is reachable directly, so they are only used for
 // rate limiting and the audit log, never for authorisation.
+// Proxy headers (Cloudflare Tunnel / reverse proxy) are only believed when the TCP peer is a private or
+// loopback address, so a request that reaches the app directly cannot fake its IP to dodge rate limits.
+function isPrivateAddr(a) {
+  const s = String(a || '').replace(/^::ffff:/, '');
+  return s === '::1' || /^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(s) || /^f[cd][0-9a-f]{2}:/i.test(s) || /^fe80:/i.test(s);
+}
+
 function clientIp(req) {
+  if (!isPrivateAddr(req.socket.remoteAddress)) return req.socket.remoteAddress || '';
   const cf = req.headers['cf-connecting-ip'];
   if (cf) return String(cf).trim();
   const xff = req.headers['x-forwarded-for'];
@@ -118,5 +126,5 @@ const escapeHtml = (s) =>
 
 module.exports = {
   DAY, uuid, token, pairingCode, normalizeCode, httpError, clientIp, parseCookies,
-  readBody, readJson, sendJson, limiter, isJpeg, imageKind, escapeHtml,
+  isPrivateAddr, readBody, readJson, sendJson, limiter, isJpeg, imageKind, escapeHtml,
 };

@@ -11,7 +11,7 @@ services:
     container_name: photobooth
     restart: unless-stopped
     ports:
-      - "${HOST_PORT:-8085}:3000"
+      - "${BIND_ADDRESS:-0.0.0.0}:${HOST_PORT:-8085}:3000"
     environment:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
       SESSION_SECRET: ${SESSION_SECRET:-}

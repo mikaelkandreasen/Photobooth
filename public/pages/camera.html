@@ -11,10 +11,11 @@
 <body class="camera">
 <video id="video" playsinline muted autoplay></video>
 <div class="flash" id="flash"></div>
+<div class="dark" id="dark" hidden><span class="dot" id="dot"></span></div>
 <div class="hud top"><div id="state"></div><div class="muted" id="sub"></div></div>
 <div class="hud bottom">
   <div><div id="res" class="muted"></div><div class="muted" data-i18n="camera.keep_open">Keep this page open and the screen on.</div></div>
-  <div class="row"><img class="thumb" id="thumb" alt=""><button id="switch" type="button" data-i18n="camera.switch">Switch camera</button></div>
+  <div class="row"><img class="thumb" id="thumb" alt=""><button id="switch" type="button" data-i18n="camera.switch">Switch camera</button><button id="unpair" type="button" data-i18n="camera.disconnect">Disconnect</button></div>
 </div>
 <form class="entry" id="entry">
   <img class="logo" src="/brand/SAEM_logo_reverse.svg" alt="SAEM">

@@ -126,13 +126,13 @@ test('full flow: pair camera, capture, upload, gallery, email (skipped without B
   assert.deepEqual(await booth.next('camera'), { connected: false });
 
   // phone connects (no login, only the code)
-  const phone = await sse(`/api/camera/${code}/stream`, { cookie: '' });
+  const phone = await sse(`/api/camera/${code}/stream?cid=phone-aaaa-1111`, { cookie: '' });
   assert.equal(phone.status, 200);
   assert.equal((await phone.next('hello')).event.name, 'Test party');
   assert.deepEqual(await booth.next('camera'), { connected: true });
 
   // preview relay
-  const prev = await call('POST', `/api/camera/${code}/preview`, JPEG, { cookie: '', 'Content-Type': 'image/jpeg' });
+  const prev = await call('POST', `/api/camera/${code}/preview`, JPEG, { cookie: '', 'Content-Type': 'image/jpeg', 'X-Client': 'phone-aaaa-1111' });
   assert.equal(prev.json.watching, true);
   assert.ok((await booth.next('preview')).img.length > 10);
 
@@ -163,7 +163,7 @@ test('full flow: pair camera, capture, upload, gallery, email (skipped without B
   // uploads: only issued slots, only once, only JPEG
   assert.equal((await call('POST', `/api/camera/${code}/photo?photo=${photoIds[0]}&variant=web`, JPEG, { cookie: '' })).status, 409);
   assert.equal((await call('POST', `/api/camera/${code}/photo?photo=nope&variant=web`, JPEG, { cookie: '' })).status, 404);
-  assert.equal((await call('POST', `/api/camera/${code}/preview`, Buffer.from('not a jpeg'), { cookie: '' })).status, 400);
+  assert.equal((await call('POST', `/api/camera/${code}/preview`, Buffer.from('not a jpeg'), { cookie: '', 'X-Client': 'phone-aaaa-1111' })).status, 400);
 
   // gallery
   const gal = await call('GET', `/api/events/${ev.id}/gallery`);
@@ -193,8 +193,13 @@ test('full flow: pair camera, capture, upload, gallery, email (skipped without B
   assert.ok(audit.json.entries.some((e) => e.action === 'email_sent'));
   assert.ok(!audit.text.includes('a@b.dk'));
 
-  // newest phone wins
-  const phone2 = await sse(`/api/camera/${code}/stream`, { cookie: '' });
+  // a different phone cannot take over a connected camera ...
+  const intruder = await sse(`/api/camera/${code}/stream?cid=intruder-0000-2222`, { cookie: '' });
+  assert.deepEqual(await intruder.next('locked'), {});
+  assert.equal((await call('POST', `/api/camera/${code}/preview`, JPEG, { cookie: '', 'Content-Type': 'image/jpeg', 'X-Client': 'intruder-0000-2222' })).status, 409);
+  assert.equal((await call('GET', `/api/camera/${code}/stream`, undefined, { cookie: '' })).status, 400); // no client id
+  // ... but the same phone reconnecting replaces its own stale connection
+  const phone2 = await sse(`/api/camera/${code}/stream?cid=phone-aaaa-1111`, { cookie: '' });
   assert.deepEqual(await phone.next('replaced'), {});
   await phone2.next('hello');
 
@@ -218,7 +223,7 @@ test('trigger without a camera returns 409', async () => {
 test('retention purge deletes expired sessions and files only', async () => {
   const ev = (await call('POST', '/api/events', { name: 'Retention', retentionDays: 1 })).json;
   const { code } = (await call('POST', `/api/events/${ev.id}/booth`)).json;
-  const phone = await sse(`/api/camera/${code}/stream`, { cookie: '' });
+  const phone = await sse(`/api/camera/${code}/stream?cid=phone-aaaa-1111`, { cookie: '' });
   await phone.next('hello');
   const mk = async () => {
     const { sessionId } = (await call('POST', `/api/booth/${code}/sessions`)).json;

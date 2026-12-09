@@ -505,11 +505,30 @@ function createApp(overrides = {}) {
   });
 
   // --- camera (phone side of the relay; authenticated by the pairing code)
+  // A paired phone owns the booth: another phone cannot take over while the owner is connected or was seen
+  // in the last LOCK_GRACE_MS. The owner is identified by a random id that its browser keeps (not secret
+  // from the phone, never shown on the booth), so the same phone can always reconnect.
+  const owners = new Map(); // booth code -> { cid, seen }
+  const LOCK_GRACE_MS = 120000;
+  const cidOf = (v) => { const s = String(v ?? ''); return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : null; };
+
   route('GET', '/api/camera/:code/stream', PUBLIC, (ctx) => {
     const booth = requireBooth(ctx);
     const key = `c:${booth.code}`;
-    hub.closeAll(key, 'replaced'); // the newest phone wins
+    const cid = cidOf(ctx.query.get('cid'));
+    if (!cid) throw U.httpError(400, 'invalid_client');
+    const owner = owners.get(booth.code);
+    if (owner && owner.cid !== cid && (hub.count(key) > 0 || Date.now() - owner.seen < LOCK_GRACE_MS)) {
+      ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+      Hub.send(ctx.res, 'locked', {});
+      audit(db, 'guest', ctx.ip, 'camera_pair_refused', { event: booth.id });
+      return ctx.res.end();
+    }
+    owners.set(booth.code, { cid, seen: Date.now() });
+    hub.closeAll(key, 'replaced'); // the same phone reconnecting replaces its stale connection
     hub.open(key, ctx.res, () => {
+      const o = owners.get(booth.code);
+      if (o && o.cid === cid) o.seen = Date.now();
       if (!hub.count(key)) hub.publish(`b:${booth.code}`, 'camera', { connected: false });
     });
     Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang } });
@@ -518,6 +537,9 @@ function createApp(overrides = {}) {
 
   route('POST', '/api/camera/:code/preview', PUBLIC, async (ctx) => {
     const booth = requireBooth(ctx);
+    const owner = owners.get(booth.code);
+    if (!owner || owner.cid !== cidOf(ctx.req.headers['x-client'])) throw U.httpError(409, 'camera_locked');
+    owner.seen = Date.now();
     const buf = await U.readBody(ctx.req, cfg.maxPreviewBytes);
     if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
     const watching = hub.publish(`b:${booth.code}`, 'preview', { img: buf.toString('base64') }) > 0;
@@ -618,7 +640,10 @@ function createApp(overrides = {}) {
   const purge = () => {
     try { return purgeExpired({ db, dataDir: cfg.dataDir }); } catch (err) { console.error('[purge]', err); return null; }
   };
-  const purgeTimer = setInterval(purge, 60 * 60 * 1000);
+  const purgeTimer = setInterval(() => {
+    purge();
+    for (const code of owners.keys()) if (!row('SELECT code FROM booths WHERE code = ?', code)) owners.delete(code);
+  }, 60 * 60 * 1000);
   purgeTimer.unref();
 
   return {

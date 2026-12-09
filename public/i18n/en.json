@@ -128,5 +128,9 @@
   "booth.back_to_booth": "Back to booth",
   "error.gallery_disabled": "The gallery is not available for this event.",
   "events.booth_gallery": "Show the gallery on the booth screen",
-  "events.booth_gallery_hint": "Guests can browse this event's photos on the booth screen (web-sized only, no downloads or deleting). Turn off for private events."
+  "events.booth_gallery_hint": "Guests can browse this event's photos on the booth screen (web-sized only, no downloads or deleting). Turn off for private events.",
+  "booth.take": "Take photo",
+  "booth.ready_hint": "Tap the round camera button to take a photo",
+  "camera.disconnect": "Disconnect",
+  "camera.locked": "This booth is already paired with another phone. Wait a moment or use a new code."
 }

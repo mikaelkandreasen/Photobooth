@@ -201,3 +201,19 @@ body.gallerypage { overflow: auto; height: auto; min-height: 100vh; }
   .booth .results img { max-height: 40vh; }
 }
 body.camera { height: 100vh; height: 100dvh; }
+
+/* round camera button: always on the booth, also in the gallery */
+.shoot { position: fixed; left: 50%; bottom: max(1.25rem, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; width: 96px; height: 96px; min-height: 96px; padding: 0; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: var(--gold); color: var(--navy); border: 4px solid var(--stone); box-shadow: 0 6px 28px rgba(0,0,0,.45); cursor: pointer; text-decoration: none; }
+.booth button.shoot { background: var(--gold); color: var(--navy); border: 4px solid var(--stone); }
+.shoot:active { transform: translateX(-50%) scale(.94); }
+.shoot:disabled { opacity: .35; box-shadow: none; }
+.booth .stage { padding-bottom: 8.5rem; }
+.gstage { padding-bottom: 8.5rem; }
+.booth .hint { position: fixed; left: 0; right: 0; bottom: 8.5rem; margin: 0; text-align: center; color: var(--stone); font-size: 1.1rem; text-shadow: 0 2px 12px rgba(0,0,0,.9); }
+@media (orientation: landscape) and (max-height: 520px) { .shoot { width: 76px; height: 76px; min-height: 76px; } .booth .stage, .gstage { padding-bottom: 6.5rem; } .booth .hint { bottom: 6.5rem; } }
+
+/* phone: black screen once paired */
+.camera .dark { position: fixed; inset: 0; z-index: 5; background: #000; display: flex; align-items: flex-end; justify-content: flex-end; padding: 1rem; }
+.camera .dark[hidden] { display: none; }
+.camera .dark .dot { width: 10px; height: 10px; border-radius: 50%; background: #1d6b2a; opacity: .7; }
+.camera .flash { z-index: 7; }

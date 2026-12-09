@@ -6,6 +6,7 @@
   const eventId = location.pathname.split('/')[2];
   const stage = document.getElementById('stage');
   document.getElementById('back').href = `/booth/${eventId}`;
+  document.getElementById('shoot').href = `/booth/${eventId}`;
   let data;
   try {
     data = await api(`/api/events/${eventId}/booth-gallery`);
