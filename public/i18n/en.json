@@ -169,5 +169,7 @@
   "report.status_none": "No email",
   "report.download_emails": "Download emails (CSV)",
   "report.download_photos": "Download photos (CSV)",
-  "report.print": "Print"
+  "report.print": "Print",
+  "booth.count": "Photo sessions: {n}",
+  "report.presses": "Times \"take photo\" was pressed"
 }

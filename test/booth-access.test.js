@@ -113,3 +113,16 @@ test('pages reference version-stamped assets and a legacy phone without client i
   assert.equal(res.status, 200); // old cached script: no ?cid= and no refusal
   ctrl.abort();
 });
+
+test('every press of "take photo" is counted, also retakes, and the booth gets the total', async () => {
+  const booth = cookiesOf(await call('GET', `/booth/${eventId}`, { cookie: adminCookie })).find((c) => c.startsWith('pb_booth=') && c.length > 12);
+  const code = (await call('POST', `/api/events/${eventId}/booth`, { cookie: booth })).json.code;
+  const before = (await call('GET', `/api/events/${eventId}`, { cookie: booth })).json.pressCount;
+  const a = await call('POST', `/api/booth/${code}/sessions`, { cookie: booth });
+  assert.equal(a.json.pressCount, before + 1);
+  await call('POST', `/api/booth/${code}/sessions/${a.json.sessionId}/discard`, { cookie: booth }); // a retake removes the session ...
+  const b = await call('POST', `/api/booth/${code}/sessions`, { cookie: booth });
+  assert.equal(b.json.pressCount, before + 2); // ... but not the count
+  assert.equal((await call('GET', `/api/events/${eventId}`, { cookie: booth })).json.pressCount, before + 2);
+  assert.equal((await call('GET', `/api/events/${eventId}/report`, { cookie: adminCookie })).json.event.pressCount, before + 2);
+});

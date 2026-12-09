@@ -231,3 +231,5 @@ table.report { background: #fff; border: 1px solid var(--line); }
 .hourrow .hn { font-size: .85rem; }
 @media print { header.top, footer.ver, .row button, .row .btn { display: none !important; } body { background: #fff; } }
 main h2 { margin-top: 1.75rem; }
+.booth .pill.presses { background: rgba(11,31,58,.7); color: var(--gold); font-weight: 600; }
+@media (max-width: 700px) { .booth .topbar .pill.presses { display: none; } }

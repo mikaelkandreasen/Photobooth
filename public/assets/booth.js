@@ -61,6 +61,14 @@
   });
   try { navigator.wakeLock?.request('screen'); } catch { /* optional */ }
 
+  let presses = event.pressCount || 0;
+  const countEl = document.getElementById('count');
+  function updateCount() {
+    countEl.hidden = false;
+    countEl.textContent = t('booth.count', { n: presses });
+  }
+  updateCount();
+
   function updateStatus() {
     statusEl.textContent = `${event.name} · ${cameraOn ? t('booth.camera.connected') : t('booth.camera.disconnected')}`;
     statusEl.classList.toggle('on', cameraOn);
@@ -116,6 +124,7 @@
     try {
       const s = await api(`/api/booth/${code}/sessions`, { method: 'POST' });
       session = s.sessionId;
+      if (Number.isInteger(s.pressCount)) { presses = s.pressCount; updateCount(); }
       for (let i = 1; i <= event.shots; i++) {
         await countdown(event.countdown, i);
         setOverlay(h('div', { class: 'big' }, t('booth.smile')));

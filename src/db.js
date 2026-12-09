@@ -78,6 +78,12 @@ const MIGRATIONS = [
     version: 4,
     sql: `ALTER TABLE booths ADD COLUMN last_seen INTEGER;`,
   },
+  {
+    version: 5,
+    // Total number of times "take photo" was pressed in the event. A plain counter (no personal data), so it
+    // keeps counting retakes and survives the retention clean-up.
+    sql: `ALTER TABLE events ADD COLUMN press_count INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 function migrate(db, file) {

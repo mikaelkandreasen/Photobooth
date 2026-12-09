@@ -169,5 +169,7 @@
   "report.status_none": "Ingen mail",
   "report.download_emails": "Hent mails (CSV)",
   "report.download_photos": "Hent billeder (CSV)",
-  "report.print": "Udskriv"
+  "report.print": "Udskriv",
+  "booth.count": "Billedsessioner: {n}",
+  "report.presses": "Gange \"tag billede\" er trykket"
 }

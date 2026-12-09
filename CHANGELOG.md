@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.4.1] - 2026-12-09
+
+### Added
+- Booth: a counter in the top bar shows how many times "take photo" has been pressed in the event
+  ("Photo sessions: N"). Retakes count too, and the counter survives the retention clean-up. The same number
+  is on the event report. Database migration v5 (`events.press_count`), automatic backup first.
+
 ## [0.4.0] - 2026-12-09
 
 ### Added

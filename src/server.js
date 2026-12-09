@@ -59,6 +59,7 @@ function createApp(overrides = {}) {
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
     boothGallery: !!e.booth_gallery,
+    pressCount: e.press_count || 0,
   });
 
   function parseEventInput(b) {
@@ -411,7 +412,9 @@ function createApp(overrides = {}) {
     if (!booth) throw U.httpError(404, 'unknown_code');
     const id = U.uuid();
     run('INSERT INTO sessions (id, event_id, created_at) VALUES (?,?,?)', id, booth.id, Date.now());
-    U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown });
+    run('UPDATE events SET press_count = press_count + 1 WHERE id = ?', booth.id);
+    const pressCount = row('SELECT press_count FROM events WHERE id = ?', booth.id).press_count;
+    U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown, pressCount });
   });
 
   route('POST', '/api/booth/:code/trigger', BOOTH_CODE, async ({ req, res, params }) => {

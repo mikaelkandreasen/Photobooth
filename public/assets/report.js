@@ -44,6 +44,7 @@
     h('p', { class: 'muted' }, t('report.generated', { time: fmtTime(r.generatedAt) })),
     h('p', { class: 'muted' }, t('report.retention_note', { days: r.event.retentionDays }), ' ', t('report.first_expiry', { time: time(r.window.firstExpiry) })),
     h('div', { class: 'stats' },
+      card(t('report.presses'), r.event.pressCount),
       card(t('report.sessions'), s.sessions),
       card(t('report.photos'), s.photos),
       card(t('report.sessions_emailed'), s.sessionsEmailed, `${t('report.photos')}: ${s.photosEmailed}${pct(s.photosEmailed, s.photos)}`),

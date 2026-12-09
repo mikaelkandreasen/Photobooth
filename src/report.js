@@ -79,7 +79,7 @@ function buildReport(db, event) {
 
   const emailed = emails.filter((e) => e.mailsSent > 0);
   return {
-    event: { id: event.id, name: event.name, retentionDays: event.retention_days },
+    event: { id: event.id, name: event.name, retentionDays: event.retention_days, pressCount: event.press_count || 0 },
     generatedAt: Date.now(),
     window: { from: photoRows[0]?.at ?? null, to: photoRows[photoRows.length - 1]?.at ?? null, firstExpiry: photoRows[0] ? photoRows[0].at + event.retention_days * 86400000 : null },
     summary: { ...sum, uniqueEmails: emailed.length, repeatEmails: emailed.filter((e) => e.sessions > 1).length },
