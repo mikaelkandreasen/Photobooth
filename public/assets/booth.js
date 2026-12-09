@@ -19,6 +19,7 @@
   }
   await PB.initI18n(event.lang);
   const { t } = PB;
+  document.getElementById('logo').src = event.logoUrl || '/brand/SAEM_logo_reverse.svg';
 
   let code = null;
   let es = null;
@@ -74,11 +75,11 @@
   }
 
   async function countdown(seconds, n) {
-    const label = event.shots > 1 ? h('div', { class: 'muted' }, t('booth.shot_of', { n, total: event.shots })) : '';
+    const label = event.shots > 1 ? h('div', { class: 'sub' }, t('booth.shot_of', { n, total: event.shots })) : '';
     setOverlay(label, h('div', { class: 'big' }, t('booth.get_ready')));
     await sleep(900);
     for (let s = seconds; s >= 1; s--) {
-      setOverlay(label, h('div', { class: 'big' }, String(s)));
+      setOverlay(label, h('div', { class: 'count' }, String(s)));
       await sleep(1000);
     }
   }

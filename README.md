@@ -12,6 +12,18 @@ Booth browser  <--HTTPS/SSE-->  Server (Docker, behind Cloudflare)  <--HTTPS/SSE
 
 No npm dependencies: the app uses only Node 22 built-ins (`node:http`, `node:sqlite`, `fetch`).
 
+## Design
+
+The app follows the SAEM brand guide: navy `#0B1F3A`, gold `#C9A66B` (text only on navy; dark gold
+`#8A6A2F` on light backgrounds), stone `#F7F6F2`. SAEM Hand is used for large short texts (countdown,
+booth titles), SAEM Normal for headings, system sans for body text. All colours and fonts are CSS
+variables at the top of `public/assets/style.css`; logos are in `public/brand/`, fonts in `public/fonts/`.
+
+**Event logo:** in the event dialog you can upload a logo (PNG, JPEG or WebP, max 2 MB, ideally with a
+transparent background and light colours, since the booth is navy). It appears on the booth, in the
+gallery and at the top of the email. **Photos are never modified: there is no watermark and no logo is drawn
+onto them.**
+
 ## Using it
 
 1. Open `https://photobooth.saem.dk/admin`, sign in with `ADMIN_PASSWORD`, create an **event**.

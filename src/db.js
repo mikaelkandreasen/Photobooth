@@ -66,6 +66,10 @@ const MIGRATIONS = [
       );
     `,
   },
+  {
+    version: 2,
+    sql: `ALTER TABLE events ADD COLUMN logo_file TEXT;`,
+  },
 ];
 
 function migrate(db, file) {

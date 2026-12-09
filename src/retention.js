@@ -28,6 +28,10 @@ function deleteSession(db, dataDir, sessionId) {
 }
 
 function deleteEvent(db, dataDir, eventId) {
+  const ev = db.prepare('SELECT logo_file FROM events WHERE id = ?').get(eventId);
+  if (ev && ev.logo_file) {
+    try { fs.unlinkSync(path.join(dataDir, 'logos', ev.logo_file)); } catch { /* already gone */ }
+  }
   const sessions = db.prepare('SELECT id FROM sessions WHERE event_id = ?').all(eventId);
   let photos = 0;
   for (const s of sessions) photos += deleteSession(db, dataDir, s.id);

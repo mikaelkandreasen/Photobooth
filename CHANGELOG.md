@@ -4,6 +4,21 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.2.0] - 2026-12-09
+
+### Added
+- SAEM design throughout (admin, login, booth, phone camera): navy, gold and stone palette from the brand
+  guide, the SAEM logo (reverse version on navy), SAEM Hand for large short texts such as the countdown,
+  SAEM Normal for headings and system sans for body text, as on saem.dk. Logos and fonts are bundled
+  (`public/brand`, `public/fonts`, OFL licence included), so nothing is loaded from third parties.
+- Event logo: upload a PNG, JPEG or WebP (max 2 MB) per event. It is shown on the booth screen, in the
+  gallery and at the top of the email (when `PUBLIC_URL` is set). Without a logo the SAEM logo is shown.
+- Test that photos are stored and served byte for byte: nothing is ever drawn onto them, no watermark.
+- SAEM icon as favicon. Database migration 2 (`events.logo_file`) runs automatically.
+
+### Changed
+- Emails use Arial and the SAEM text colours (per the brand guide's rule for mail).
+
 ## [0.1.0] - 2026-12-09
 
 First prototype.

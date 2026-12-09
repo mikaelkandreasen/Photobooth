@@ -170,7 +170,11 @@ test('full flow: pair camera, capture, upload, gallery, email (skipped without B
   assert.equal(gal.json.sessions.length, 1);
   assert.equal(gal.json.sessions[0].photos.length, 2);
   assert.equal(gal.json.sessions[0].photos[0].w, 4000);
-  assert.equal((await call('GET', `/api/photos/${photoIds[0]}/original`)).status, 200);
+  const origRes = await fetch(`${base}/api/photos/${photoIds[0]}/original`, { headers: { cookie } });
+  assert.equal(origRes.status, 200);
+  assert.ok(Buffer.from(await origRes.arrayBuffer()).equals(JPEG), 'original must be stored byte for byte');
+  const webRes = await fetch(`${base}/api/photos/${photoIds[0]}/web`, { headers: { cookie } });
+  assert.ok(Buffer.from(await webRes.arrayBuffer()).equals(JPEG), 'web copy must not be modified or watermarked');
 
   // email: validation, consent, dev mode (no Brevo configured -> skipped), per-session limit
   assert.equal((await call('POST', `/api/booth/${code}/email`, { sessionId, email: 'bad', consent: true })).status, 400);
@@ -239,4 +243,60 @@ test('login is rate limited', async () => {
   let last;
   for (let i = 0; i < 7; i++) last = await call('POST', '/api/login', { password: 'wrong' }, { cookie: '' });
   assert.equal(last.status, 429);
+});
+
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(300, 1)]);
+
+test('event logo: upload, validation, public serving, replace, remove, cleanup', async () => {
+  const ev = (await call('POST', '/api/events', { name: 'Logo party' })).json;
+  assert.equal(ev.logoUrl, null);
+
+  // only PNG/JPEG/WebP; SVG and random data are rejected
+  const svg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  assert.equal((await call('POST', `/api/events/${ev.id}/logo`, svg, { 'Content-Type': 'image/svg+xml' })).status, 400);
+  assert.equal((await call('POST', `/api/events/${ev.id}/logo`, Buffer.from('nope'), { 'Content-Type': 'image/png' })).status, 400);
+  assert.equal((await call('POST', `/api/events/${ev.id}/logo`, Buffer.alloc(2 * 1024 * 1024 + 10, 1), { 'Content-Type': 'image/png' })).status, 413);
+  assert.equal((await call('POST', `/api/events/${ev.id}/logo`, PNG, { cookie: '', 'Content-Type': 'image/png' })).status, 401);
+
+  const up = await call('POST', `/api/events/${ev.id}/logo`, PNG, { 'Content-Type': 'image/png' });
+  assert.equal(up.status, 200);
+  assert.match(up.json.logoUrl, /^\/event-logo\/[\w-]+\.png$/);
+
+  // public, long-cached, correct type
+  const pub = await fetch(base + up.json.logoUrl);
+  assert.equal(pub.status, 200);
+  assert.equal(pub.headers.get('content-type'), 'image/png');
+  assert.match(pub.headers.get('cache-control'), /immutable/);
+  assert.ok(Buffer.from(await pub.arrayBuffer()).equals(PNG));
+  assert.equal((await fetch(`${base}/event-logo/..%2F..%2Fphotobooth.db`)).status, 404);
+
+  // replacing deletes the old file
+  const first = path.join(dataDir, 'logos', path.basename(up.json.logoUrl));
+  const up2 = await call('POST', `/api/events/${ev.id}/logo`, JPEG, { 'Content-Type': 'image/jpeg' });
+  assert.match(up2.json.logoUrl, /\.jpg$/);
+  assert.equal(fs.existsSync(first), false);
+
+  // the event list and booth lookups carry the logo
+  assert.equal((await call('GET', `/api/events/${ev.id}`)).json.logoUrl, up2.json.logoUrl);
+
+  // remove
+  const second = path.join(dataDir, 'logos', path.basename(up2.json.logoUrl));
+  const del = await call('DELETE', `/api/events/${ev.id}/logo`);
+  assert.equal(del.json.logoUrl, null);
+  assert.equal(fs.existsSync(second), false);
+
+  // deleting an event removes its logo too
+  const up3 = await call('POST', `/api/events/${ev.id}/logo`, PNG, { 'Content-Type': 'image/png' });
+  const third = path.join(dataDir, 'logos', path.basename(up3.json.logoUrl));
+  assert.equal(fs.existsSync(third), true);
+  await call('DELETE', `/api/events/${ev.id}`);
+  assert.equal(fs.existsSync(third), false);
+});
+
+test('brand assets are served', async () => {
+  for (const [url, type] of [['/brand/SAEM_logo_reverse.svg', 'image/svg+xml'], ['/fonts/SAEM-Hand.woff', 'font/woff'], ['/fonts/SAEM-Normal-Regular.woff', 'font/woff']]) {
+    const r = await fetch(base + url);
+    assert.equal(r.status, 200, url);
+    assert.equal(r.headers.get('content-type'), type);
+  }
 });

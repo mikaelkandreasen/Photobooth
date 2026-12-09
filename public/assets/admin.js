@@ -25,6 +25,26 @@
     };
     const err = h('p', { class: 'error', role: 'alert' });
     const dlg = h('dialog', {});
+    let pendingFile = null;
+    let removeLogo = false;
+    const logoImg = h('img', { alt: '', src: ev?.logoUrl || false, hidden: !ev?.logoUrl });
+    const logoNone = h('span', { class: 'none', hidden: !!ev?.logoUrl }, t('events.logo_none'));
+    const fileIn = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp', hidden: true });
+    const rm = h('button', { type: 'button', hidden: !ev?.logoUrl }, t('events.logo_remove'));
+    rm.addEventListener('click', () => {
+      removeLogo = true; pendingFile = null;
+      logoImg.hidden = true; logoNone.hidden = false; rm.hidden = true;
+    });
+    fileIn.addEventListener('change', () => {
+      const file = fileIn.files[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { err.textContent = t('error.too_large'); return; }
+      err.textContent = '';
+      pendingFile = file; removeLogo = false;
+      logoImg.src = URL.createObjectURL(file); logoImg.hidden = false; logoNone.hidden = true; rm.hidden = false;
+    });
+    const logoRow = h('div', { class: 'logo-edit' }, logoImg, logoNone,
+      h('button', { type: 'button', onclick: () => fileIn.click() }, t('events.logo_choose')), rm, fileIn);
     const form = h('form', { method: 'dialog' },
       h('h2', {}, t(editing ? 'events.edit' : 'events.new')),
       ...field('events.name', f.name, 'f-name'),
@@ -34,6 +54,9 @@
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.retention', f.retention, 'f-ret')),
         h('div', {}, ...field('events.lang', f.lang, 'f-lang'))),
+      h('label', {}, t('events.logo')),
+      logoRow,
+      h('p', { class: 'muted' }, t('events.logo_hint')),
       ...field('events.email_subject', f.subject, 'f-sub'),
       ...field('events.email_body', f.body, 'f-body'),
       h('p', { class: 'muted' }, t('events.email_hint')),
@@ -50,7 +73,13 @@
         retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value,
       };
       try {
-        await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });
+        const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });
+        if (pendingFile) {
+          const res = await fetch(`/api/events/${saved.id}/logo`, { method: 'POST', headers: { 'Content-Type': pendingFile.type }, body: pendingFile });
+          if (!res.ok) { const j = await res.json().catch(() => ({})); throw Object.assign(new Error('logo'), { code: j.error }); }
+        } else if (removeLogo) {
+          await api(`/api/events/${saved.id}/logo`, { method: 'DELETE' });
+        }
         dlg.close();
         load();
       } catch (ex) { err.textContent = errorText(ex); }
@@ -78,7 +107,7 @@
       list.length
         ? h('div', { class: 'card' }, h('table', {},
           h('tbody', {}, list.map((ev) => h('tr', {},
-            h('td', {}, h('strong', {}, ev.name), h('div', { class: 'muted' },
+            h('td', {}, ev.logoUrl ? h('img', { class: 'event-logo', src: ev.logoUrl, alt: '' }) : '', h('strong', {}, ev.name), h('div', { class: 'muted' },
               `${t('events.photos', { n: ev.photoCount })} · ${t('events.sessions', { n: ev.sessionCount })} · ${ev.retentionDays} d`)),
             h('td', { class: 'actions' },
               h('a', { class: 'btn primary', href: `/booth/${ev.id}`, target: '_blank', rel: 'noopener' }, t('events.open_booth')), ' ',

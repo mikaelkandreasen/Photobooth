@@ -20,8 +20,14 @@ const MIME = {
   '.json': 'application/json; charset=utf-8',
   '.svg': 'image/svg+xml',
   '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.webp': 'image/webp',
+  '.woff': 'font/woff',
+  '.txt': 'text/plain; charset=utf-8',
+  '.md': 'text/markdown; charset=utf-8',
   '.ico': 'image/x-icon',
 };
+const LOGO_MAX_BYTES = 2 * 1024 * 1024;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function createApp(overrides = {}) {
@@ -49,6 +55,7 @@ function createApp(overrides = {}) {
   const eventOut = (e) => ({
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
+    logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
   });
 
   function parseEventInput(b) {
@@ -155,14 +162,58 @@ function createApp(overrides = {}) {
   // --- static assets
   route('GET', '/assets/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'assets', params.file));
   route('GET', '/i18n/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'i18n', params.file));
-  function serveStatic(res, dir, file) {
+  route('GET', '/brand/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'brand', params.file, 3600));
+  route('GET', '/fonts/:file', PUBLIC, ({ res, params }) => serveStatic(res, 'fonts', params.file, 86400));
+  function serveStatic(res, dir, file, maxAge = 0) {
     if (!/^[A-Za-z0-9._-]+$/.test(file)) throw U.httpError(404, 'not_found');
     const abs = path.join(PUBLIC_DIR, dir, file);
     let data;
     try { data = fs.readFileSync(abs); } catch { throw U.httpError(404, 'not_found'); }
-    res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(file)] || 'application/octet-stream',
+      'Cache-Control': maxAge ? `public, max-age=${maxAge}` : 'no-cache',
+    });
     res.end(data);
   }
+
+  // --- event logos (shown in booth, gallery and emails; never drawn onto photos)
+  const logoDir = path.join(cfg.dataDir, 'logos');
+  const logoPath = (file) => {
+    if (!/^[A-Za-z0-9_-]+\.(png|jpg|webp)$/.test(file)) throw U.httpError(404, 'not_found');
+    return path.join(logoDir, file);
+  };
+  route('GET', '/event-logo/:file', PUBLIC, ({ res, params }) => {
+    const abs = logoPath(params.file);
+    let data;
+    try { data = fs.readFileSync(abs); } catch { throw U.httpError(404, 'not_found'); }
+    res.writeHead(200, {
+      'Content-Type': MIME[path.extname(abs)],
+      'Cache-Control': 'public, max-age=31536000, immutable', // file name changes with every upload
+    });
+    res.end(data);
+  });
+  route('POST', '/api/events/:id/logo', ADMIN, async ({ req, res, params, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const buf = await U.readBody(req, LOGO_MAX_BYTES);
+    const kind = U.imageKind(buf);
+    if (!kind) throw U.httpError(400, 'invalid_logo');
+    const file = `${params.id}-${U.token(6)}.${kind}`;
+    fs.mkdirSync(logoDir, { recursive: true });
+    fs.writeFileSync(logoPath(file), buf);
+    if (e.logo_file) { try { fs.unlinkSync(logoPath(e.logo_file)); } catch { /* already gone */ } }
+    run('UPDATE events SET logo_file = ? WHERE id = ?', file, params.id);
+    audit(db, 'admin', ip, 'event_logo_set', { id: params.id, bytes: buf.length });
+    U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
+  });
+  route('DELETE', '/api/events/:id/logo', ADMIN, ({ res, params, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    if (e.logo_file) { try { fs.unlinkSync(logoPath(e.logo_file)); } catch { /* already gone */ } }
+    run('UPDATE events SET logo_file = NULL WHERE id = ?', params.id);
+    audit(db, 'admin', ip, 'event_logo_removed', { id: params.id });
+    U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
+  });
 
   // --- health / version
   route('GET', '/healthz', PUBLIC, ({ res }) => {
@@ -363,7 +414,8 @@ function createApp(overrides = {}) {
       if (!cfg.publicUrl) throw U.httpError(500, 'public_url_required');
       links = photos.map((p) => `${cfg.publicUrl}/p/${p.token}`);
     }
-    const mail = buildMail({ event: booth, lang, retentionDays: booth.retention_days, links });
+    const logoUrl = booth.logo_file && cfg.publicUrl ? `${cfg.publicUrl}/event-logo/${booth.logo_file}` : null;
+    const mail = buildMail({ event: booth, lang, retentionDays: booth.retention_days, links, logoUrl });
     let status = 'sent';
     let error = null;
     try {

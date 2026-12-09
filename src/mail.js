@@ -19,14 +19,18 @@ function tr(lang, key, vars = {}) {
 
 // Builds subject + html/text. `links` is used instead of attachments when the photos are
 // too large to attach (Brevo limits attachment size).
-function buildMail({ event, lang, retentionDays, links }) {
+function buildMail({ event, lang, retentionDays, links, logoUrl }) {
   const vars = { event: event.name, days: String(retentionDays) };
   const subject = (event.email_subject || tr(lang, 'mail.subject', vars)).replaceAll('{event}', event.name);
   const body = (event.email_body || tr(lang, 'mail.body', vars)).replaceAll('{event}', event.name);
   const retention = tr(lang, 'mail.retention', vars);
 
   const textParts = [body];
-  const htmlParts = [`<p>${escapeHtml(body).replace(/\n/g, '<br>')}</p>`];
+  const htmlParts = [];
+  if (logoUrl) {
+    htmlParts.push(`<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(event.name)}" style="max-height:64px;max-width:240px"></p>`);
+  }
+  htmlParts.push(`<p>${escapeHtml(body).replace(/\n/g, '<br>')}</p>`);
   if (links && links.length) {
     textParts.push(tr(lang, 'mail.links_intro'), ...links);
     htmlParts.push(
@@ -36,8 +40,10 @@ function buildMail({ event, lang, retentionDays, links }) {
     );
   }
   textParts.push(retention);
-  htmlParts.push(`<p style="color:#666;font-size:13px">${escapeHtml(retention)}</p>`);
-  return { subject, text: textParts.join('\n\n'), html: htmlParts.join('') };
+  htmlParts.push(`<p style="color:#5A6B85;font-size:13px">${escapeHtml(retention)}</p>`);
+  // Arial for mail, colours from the SAEM palette (slate text, muted footer).
+  const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#33445E">${htmlParts.join('')}</div>`;
+  return { subject, text: textParts.join('\n\n'), html };
 }
 
 // Sends a transactional email through Brevo (https://developers.brevo.com).

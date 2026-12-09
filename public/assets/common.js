@@ -87,7 +87,7 @@
     const sel = h('select', { 'aria-label': t('common.language'), onchange: (e) => { store.set('pb_lang', e.target.value); const u = new URL(location.href); u.searchParams.delete('lang'); location.href = u.toString(); } },
       LANGS.map((l) => h('option', { value: l, selected: l === lang }, l === 'da' ? 'Dansk' : 'English')));
     header.append(
-      h('a', { class: 'brand', href: '/admin' }, t('app.name')),
+      h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM' }), h('span', { class: 'product' }, t('app.name'))),
       h('nav', {}, h('a', { href: '/admin' }, t('nav.events')), h('a', { href: '/audit' }, t('nav.audit')), h('a', { href: '/about' }, t('nav.about'))),
       sel,
       h('button', { onclick: async () => { await api('/api/logout', { method: 'POST', redirectOn401: false }); location.href = '/login'; } }, t('nav.logout')),

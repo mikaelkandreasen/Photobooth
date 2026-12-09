@@ -16,7 +16,7 @@
     let data;
     try { data = await api(`/api/events/${eventId}/gallery`); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
     main.replaceChildren(
-      h('h1', {}, `${t('gallery.title')}: ${data.event.name}`),
+      h('h1', {}, data.event.logoUrl ? h('img', { class: 'event-logo', src: data.event.logoUrl, alt: '' }) : '', `${t('gallery.title')}: ${data.event.name}`),
       h('p', { class: 'muted' }, t('gallery.retention', { days: data.event.retentionDays })),
       data.sessions.length
         ? h('div', {}, data.sessions.map((s) => h('div', { class: 'card session' },

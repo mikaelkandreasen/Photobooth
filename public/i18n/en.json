@@ -108,5 +108,11 @@
   "mail.subject": "Your photos from {event}",
   "mail.body": "Thanks for stopping by at {event}! Here are your photos.",
   "mail.links_intro": "Your photos are available here:",
-  "mail.retention": "The photos are deleted automatically after {days} days."
+  "mail.retention": "The photos are deleted automatically after {days} days.",
+  "events.logo": "Event logo",
+  "events.logo_hint": "Shown on the booth, in the gallery and in emails. It is never added to the photos. PNG, JPEG or WebP, max 2 MB.",
+  "events.logo_choose": "Choose file",
+  "events.logo_remove": "Remove",
+  "events.logo_none": "No logo",
+  "error.invalid_logo": "The logo must be a PNG, JPEG or WebP image."
 }

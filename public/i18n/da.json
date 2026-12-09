@@ -108,5 +108,11 @@
   "mail.subject": "Dine billeder fra {event}",
   "mail.body": "Tak fordi du kiggede forbi til {event}! Her er dine billeder.",
   "mail.links_intro": "Dine billeder kan ses her:",
-  "mail.retention": "Billederne slettes automatisk efter {days} dage."
+  "mail.retention": "Billederne slettes automatisk efter {days} dage.",
+  "events.logo": "Event-logo",
+  "events.logo_hint": "Vises på boothen, i galleriet og i mails. Det lægges aldrig på billederne. PNG, JPEG eller WebP, maks. 2 MB.",
+  "events.logo_choose": "Vælg fil",
+  "events.logo_remove": "Fjern",
+  "events.logo_none": "Intet logo",
+  "error.invalid_logo": "Logoet skal være et PNG-, JPEG- eller WebP-billede."
 }

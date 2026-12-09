@@ -56,3 +56,12 @@ test('buildMail adds links when given', () => {
   assert.match(m.text, /https:\/\/x\.test\/p\/abc/);
   assert.match(m.html, /<a href="https:\/\/x\.test\/p\/abc">/);
 });
+
+test('buildMail shows the event logo only when a logo URL is given and uses SAEM colours', () => {
+  const ev = { name: 'X', email_subject: '', email_body: '' };
+  const without = buildMail({ event: ev, lang: 'en', retentionDays: 30 });
+  assert.ok(!without.html.includes('<img'));
+  const withLogo = buildMail({ event: ev, lang: 'en', retentionDays: 30, logoUrl: 'https://p.test/event-logo/a.png' });
+  assert.match(withLogo.html, /<img src="https:\/\/p\.test\/event-logo\/a\.png"/);
+  assert.match(withLogo.html, /#33445E/);
+});
