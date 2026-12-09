@@ -100,3 +100,16 @@ test('purge keeps a booth that is in use and removes an idle one', async () => {
   assert.equal(has('KEEP22'), true);
   assert.equal(has('DROP22'), false);
 });
+
+test('pages reference version-stamped assets and a legacy phone without client id can still pair', async () => {
+  const page = await call('GET', '/c');
+  assert.match(page.text, /\/assets\/camera\.js\?v=\d+\.\d+\.\d+/);
+  assert.match(page.text, /\/assets\/style\.css\?v=\d+\.\d+\.\d+/);
+  assert.ok(!page.text.includes('__V__'));
+  const booth = cookiesOf(await call('GET', `/booth/${eventId}`, { cookie: adminCookie })).find((c) => c.startsWith('pb_booth=') && c.length > 12);
+  const code = (await call('POST', `/api/events/${eventId}/booth`, { cookie: booth })).json.code;
+  const ctrl = new AbortController();
+  const res = await fetch(`${base}/api/camera/${code}/stream`, { signal: ctrl.signal });
+  assert.equal(res.status, 200); // old cached script: no ?cid= and no refusal
+  ctrl.abort();
+});

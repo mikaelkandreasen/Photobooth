@@ -94,6 +94,9 @@ and on the **About** page together with the change log, and at `/api/version`.
 - Use a long random `ADMIN_PASSWORD` and `SESSION_SECRET`; change `SESSION_SECRET` to sign out all booth tokens.
 - Rebuild the image now and then (Dockhand: redeploy) to pick up `node:22-alpine` security updates.
 
+If Cloudflare caches too aggressively on `saem.dk` (a "Cache Everything" rule), add a Cache Rule that bypasses
+the cache for `photobooth.saem.dk`; use **Purge Everything** after a release if a device shows old behaviour.
+
 ## Phone camera
 
 Open `/c` on the phone once and enter the booth code. The phone remembers it, keeps the screen awake and

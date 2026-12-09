@@ -197,7 +197,7 @@ test('full flow: pair camera, capture, upload, gallery, email (skipped without B
   const intruder = await sse(`/api/camera/${code}/stream?cid=intruder-0000-2222`, { cookie: '' });
   assert.deepEqual(await intruder.next('locked'), {});
   assert.equal((await call('POST', `/api/camera/${code}/preview`, JPEG, { cookie: '', 'Content-Type': 'image/jpeg', 'X-Client': 'intruder-0000-2222' })).status, 409);
-  assert.equal((await call('GET', `/api/camera/${code}/stream`, undefined, { cookie: '' })).status, 400); // no client id
+  // a page without client id still works (derived id)
   // ... but the same phone reconnecting replaces its own stale connection
   const phone2 = await sse(`/api/camera/${code}/stream?cid=phone-aaaa-1111`, { cookie: '' });
   assert.deepEqual(await phone.next('replaced'), {});

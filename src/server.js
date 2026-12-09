@@ -1,6 +1,7 @@
 'use strict';
 
 const http = require('node:http');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadConfig } = require('./config');
@@ -106,7 +107,7 @@ function createApp(overrides = {}) {
     const ip = ctx.ip;
     if (codeLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
     const booth = boothByCode(ctx.params.code);
-    if (!booth) { codeLimiter.record(ip); throw U.httpError(404, 'unknown_code'); }
+    if (!booth) { codeLimiter.record(ip); console.warn(`[camera] unknown code ${String(ctx.params.code).slice(0, 12)} for ${ctx.req.url.split('?')[0].split('/').pop()}`); throw U.httpError(404, 'unknown_code'); }
     return booth;
   }
 
@@ -513,6 +514,10 @@ function createApp(overrides = {}) {
   const owners = new Map(); // booth code -> { cid, seen }
   const LOCK_GRACE_MS = 120000;
   const cidOf = (v) => { const s = String(v ?? ''); return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : null; };
+  // A page loaded from an older cached script sends no client id: derive a stable one from IP + browser
+  // instead of refusing it (which looked like "Unknown code" on the phone).
+  const clientId = (ctx, given) => cidOf(given)
+    || `legacy-${crypto.createHash('sha256').update(`${ctx.ip}|${ctx.req.headers['user-agent'] || ''}`).digest('hex').slice(0, 24)}`;
 
   // Lets the phone tell a genuinely unknown code (404) from a passing network or proxy error.
   route('GET', '/api/camera/:code/check', PUBLIC, (ctx) => {
@@ -523,11 +528,11 @@ function createApp(overrides = {}) {
   route('GET', '/api/camera/:code/stream', PUBLIC, (ctx) => {
     const booth = requireBooth(ctx);
     const key = `c:${booth.code}`;
-    const cid = cidOf(ctx.query.get('cid'));
-    if (!cid) throw U.httpError(400, 'invalid_client');
+    const cid = clientId(ctx, ctx.query.get('cid'));
     const owner = owners.get(booth.code);
     if (owner && owner.cid !== cid && (hub.count(key) > 0 || Date.now() - owner.seen < LOCK_GRACE_MS)) {
       ctx.res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store' });
+      console.warn(`[camera] pairing refused for ${booth.code} (owned by another phone)`);
       Hub.send(ctx.res, 'locked', {});
       audit(db, 'guest', ctx.ip, 'camera_pair_refused', { event: booth.id });
       return ctx.res.end();
@@ -547,7 +552,7 @@ function createApp(overrides = {}) {
   route('POST', '/api/camera/:code/preview', PUBLIC, async (ctx) => {
     const booth = requireBooth(ctx);
     const owner = owners.get(booth.code);
-    if (!owner || owner.cid !== cidOf(ctx.req.headers['x-client'])) throw U.httpError(409, 'camera_locked');
+    if (!owner || owner.cid !== clientId(ctx, ctx.req.headers['x-client'])) throw U.httpError(409, 'camera_locked');
     owner.seen = Date.now();
     const buf = await U.readBody(ctx.req, cfg.maxPreviewBytes);
     if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
@@ -617,7 +622,9 @@ function createApp(overrides = {}) {
         throw U.httpError(401, 'unauthorized');
       }
       if (r.opts.page) {
-        const html = fs.readFileSync(path.join(PUBLIC_DIR, 'pages', r.opts.page));
+        // The version in every asset URL means a new release is never served from an old cached copy
+        // (browser, phone or Cloudflare cache) - old scripts talking to a new server broke pairing before.
+        const html = fs.readFileSync(path.join(PUBLIC_DIR, 'pages', r.opts.page), 'utf8').replaceAll('__V__', encodeURIComponent(cfg.version));
         const headers = { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' };
         if (r.opts.enter) {
           // Opening the booth turns this browser into a kiosk: it gets a booth-only token and the admin

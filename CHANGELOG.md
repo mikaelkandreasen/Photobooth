@@ -4,6 +4,18 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.3.3] - 2026-12-09
+
+### Fixed
+- A phone (or booth) running an older cached copy of the scripts could fail to pair and show "Unknown code".
+  Page assets and language files now carry the version in their URL (`?v=0.3.3`), so a new release is never
+  served from a stale browser or Cloudflare cache.
+- A phone page that sends no client id (old cached script) is no longer refused; the server derives one.
+
+### Added
+- Server log lines `[camera] unknown code …` and `[camera] pairing refused …` to make pairing problems visible
+  in the container log.
+
 ## [0.3.2] - 2026-12-09
 
 ### Fixed

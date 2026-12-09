@@ -1,5 +1,7 @@
 'use strict';
 
+const ASSET_V = (() => { try { return new URL(document.currentScript.src).searchParams.get('v') || ''; } catch { return ''; } })();
+
 // Shared helpers for all pages: i18n (English by default, Danish available),
 // a small fetch wrapper, DOM helpers and the admin header.
 (() => {
@@ -18,7 +20,7 @@
     // the user's saved choice, then English.
     let l = qs.get('lang') || explicit || store.get('pb_lang') || 'en';
     if (!LANGS.includes(l)) l = 'en';
-    const res = await fetch(`/i18n/${l}.json`);
+    const res = await fetch(`/i18n/${l}.json?v=${ASSET_V}`);
     dict = await res.json();
     lang = l;
     document.documentElement.lang = l;
