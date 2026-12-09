@@ -4,6 +4,24 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## [0.3.0] - 2026-12-09
+
+### Added
+- Gallery on the booth screen: a touch-friendly "Gallery" button next to the booth controls opens the
+  event's photos (web size only, with a swipeable full-screen viewer). No originals, no deleting, no
+  emails. Can be switched off per event ("Show the gallery on the booth screen").
+- Booth mode: opening the booth gives that browser a booth-only token (24 h, bound to one event) and
+  signs the admin login out of it. The "Admin" button on the booth now asks for the admin password,
+  so guests at the touchscreen cannot reach admin, audit log or settings.
+- Phone camera page works in landscape (compact layout, safe-area aware).
+- Touch support everywhere: 44 px (52 px on touch screens) targets, no double-tap delay, no hover-only
+  behaviour, on-screen keyboard scrolls the email field into view.
+
+### Changed
+- The booth remembers its pairing code in the browser, so visiting the gallery (or reloading) does not
+  disconnect the phone.
+- Database migration v3 (`events.booth_gallery`, default on); an automatic backup is taken first.
+
 ## [0.2.2] - 2026-12-09
 
 ### Fixed

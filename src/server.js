@@ -56,6 +56,7 @@ function createApp(overrides = {}) {
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
+    boothGallery: !!e.booth_gallery,
   });
 
   function parseEventInput(b) {
@@ -75,6 +76,7 @@ function createApp(overrides = {}) {
       countdown: num(b.countdown ?? 3, 0, 10, 'invalid_countdown'),
       retention: num(b.retentionDays ?? cfg.retentionDays, 1, 365, 'invalid_retention'),
       lang, subject, body,
+      boothGallery: b.boothGallery === undefined ? 1 : (b.boothGallery ? 1 : 0),
     };
   }
 
@@ -147,12 +149,19 @@ function createApp(overrides = {}) {
   const PUBLIC = { auth: 'none' };
   const page = (file) => ({ auth: 'none', page: file });
   const adminPage = (file) => ({ auth: 'admin', page: file });
+  // Booth-level access: an admin, or a booth token for exactly this event. `ev` maps the URL params to an event id.
+  const BY_ID = (p) => p.id;
+  const BY_CODE = (p) => boothByCode(p.code)?.id;
+  const BOOTH = { auth: 'booth', ev: BY_ID };
+  const BOOTH_CODE = { auth: 'booth', ev: BY_CODE };
+  const boothPage = (file) => ({ auth: 'booth', ev: BY_ID, page: file, enter: true });
 
   // --- pages
   route('GET', '/', PUBLIC, ({ res }) => { res.writeHead(302, { Location: '/admin' }); res.end(); });
   route('GET', '/login', page('login.html'), null);
   route('GET', '/admin', adminPage('admin.html'), null);
-  route('GET', '/booth/:id', adminPage('booth.html'), null);
+  route('GET', '/booth/:id', boothPage('booth.html'), null);
+  route('GET', '/booth/:id/gallery', boothPage('booth-gallery.html'), null);
   route('GET', '/gallery/:id', adminPage('gallery.html'), null);
   route('GET', '/audit', adminPage('audit.html'), null);
   route('GET', '/about', adminPage('about.html'), null);
@@ -261,13 +270,13 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body) VALUES (?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery) VALUES (?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
   });
-  route('GET', '/api/events/:id', ADMIN, ({ res, params }) => {
+  route('GET', '/api/events/:id', BOOTH, ({ res, params }) => {
     const e = row('SELECT * FROM events WHERE id = ?', params.id);
     if (!e) throw U.httpError(404, 'not_found');
     U.sendJson(res, 200, eventOut(e));
@@ -276,8 +285,8 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, params.id,
     );
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
     U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
@@ -305,9 +314,21 @@ function createApp(overrides = {}) {
       .filter((s) => s.photos.length);
     U.sendJson(res, 200, { event: eventOut(e), sessions });
   });
-  route('GET', '/api/photos/:id/:variant', ADMIN, ({ res, params }) => {
+  // Guest-safe gallery for the booth: web-sized photos only, no originals, no delete, no emails.
+  route('GET', '/api/events/:id/booth-gallery', BOOTH, ({ res, params }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    if (!e.booth_gallery) throw U.httpError(403, 'gallery_disabled');
+    const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL ORDER BY s.created_at DESC, p.idx LIMIT 400', params.id)
+      .map((p) => ({ id: p.id, createdAt: p.created_at }));
+    U.sendJson(res, 200, { event: { id: e.id, name: e.name, logoUrl: eventOut(e).logoUrl, lang: e.lang }, photos });
+  });
+  route('GET', '/api/photos/:id/:variant', PUBLIC, ({ req, res, params, admin }) => {
     const p = row('SELECT * FROM photos WHERE id = ?', params.id);
     if (!p) throw U.httpError(404, 'not_found');
+    const boothEvent = auth.verifyBooth(U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE]);
+    const boothOk = params.variant === 'web' && boothEvent === p.event_id && row('SELECT booth_gallery FROM events WHERE id = ?', p.event_id)?.booth_gallery;
+    if (!admin && !boothOk) throw U.httpError(401, 'unauthorized');
     if (params.variant === 'web') return sendFile(res, photoAbs(p.web_path));
     if (params.variant === 'original') {
       if (!p.orig_path) throw U.httpError(404, 'not_found');
@@ -340,8 +361,13 @@ function createApp(overrides = {}) {
   });
 
   // --- booth (admin side of the relay)
-  route('POST', '/api/events/:id/booth', ADMIN, ({ res, params, ip }) => {
+  route('POST', '/api/events/:id/booth', BOOTH, async ({ req, res, params, ip }) => {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    // Reuse an existing code (e.g. after visiting the gallery) so the paired phone stays connected.
+    const wanted = U.normalizeCode(((await U.readJson(req).catch(() => ({}))) || {}).code);
+    if (wanted && row('SELECT code FROM booths WHERE code = ? AND event_id = ?', wanted, params.id)) {
+      return U.sendJson(res, 200, { code: wanted });
+    }
     let code;
     do { code = U.pairingCode(); } while (row('SELECT code FROM booths WHERE code = ?', code));
     run('INSERT INTO booths (code, event_id, created_at) VALUES (?,?,?)', code, params.id, Date.now());
@@ -349,14 +375,14 @@ function createApp(overrides = {}) {
     U.sendJson(res, 201, { code });
   });
 
-  route('GET', '/api/booth/:code/stream', ADMIN, ({ res, params }) => {
+  route('GET', '/api/booth/:code/stream', BOOTH_CODE, ({ res, params }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
     hub.open(`b:${booth.code}`, res);
     Hub.send(res, 'camera', { connected: hub.count(`c:${booth.code}`) > 0 });
   });
 
-  route('POST', '/api/booth/:code/sessions', ADMIN, ({ res, params }) => {
+  route('POST', '/api/booth/:code/sessions', BOOTH_CODE, ({ res, params }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
     const id = U.uuid();
@@ -364,7 +390,7 @@ function createApp(overrides = {}) {
     U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown });
   });
 
-  route('POST', '/api/booth/:code/trigger', ADMIN, async ({ req, res, params }) => {
+  route('POST', '/api/booth/:code/trigger', BOOTH_CODE, async ({ req, res, params }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
     const b = await U.readJson(req);
@@ -380,7 +406,7 @@ function createApp(overrides = {}) {
     U.sendJson(res, 200, { photoId });
   });
 
-  route('POST', '/api/booth/:code/sessions/:sid/discard', ADMIN, ({ res, params, ip }) => {
+  route('POST', '/api/booth/:code/sessions/:sid/discard', BOOTH_CODE, ({ res, params, ip }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
     if (!row('SELECT id FROM sessions WHERE id = ? AND event_id = ?', params.sid, booth.id)) throw U.httpError(404, 'unknown_session');
@@ -389,7 +415,7 @@ function createApp(overrides = {}) {
     U.sendJson(res, 200, { ok: true });
   });
 
-  route('POST', '/api/booth/:code/email', ADMIN, async ({ req, res, params, ip }) => {
+  route('POST', '/api/booth/:code/email', BOOTH_CODE, async ({ req, res, params, ip }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
     const b = await U.readJson(req);
@@ -548,7 +574,11 @@ function createApp(overrides = {}) {
 
       if (method !== 'GET' && !sameOrigin(req)) throw U.httpError(403, 'bad_origin');
       const admin = isAdmin(req);
-      if (r.opts.auth === 'admin' && !admin) {
+      const boothEvent = auth.verifyBooth(U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE]);
+      let allowed = true;
+      if (r.opts.auth === 'admin') allowed = admin;
+      else if (r.opts.auth === 'booth') allowed = admin || (!!boothEvent && boothEvent === r.opts.ev(params));
+      if (!allowed) {
         if (r.opts.page) {
           res.writeHead(302, { Location: `/login?next=${encodeURIComponent(url.pathname)}` });
           return res.end();
@@ -557,7 +587,20 @@ function createApp(overrides = {}) {
       }
       if (r.opts.page) {
         const html = fs.readFileSync(path.join(PUBLIC_DIR, 'pages', r.opts.page));
-        res.writeHead(200, { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' });
+        const headers = { 'Content-Type': MIME['.html'], 'Cache-Control': 'no-store' };
+        if (r.opts.enter) {
+          // Opening the booth turns this browser into a kiosk: it gets a booth-only token and the admin
+          // login is dropped, so guests at the touchscreen cannot reach the admin pages.
+          const eventId = r.opts.ev(params);
+          if (!row('SELECT id FROM events WHERE id = ?', eventId)) throw U.httpError(404, 'not_found');
+          const cookies = [auth.boothCookieHeader(auth.issueBooth(eventId), isHttps(req))];
+          if (admin) {
+            cookies.push(auth.cookieHeader('', isHttps(req)));
+            audit(db, 'admin', ip, 'booth_mode_entered', { event: eventId });
+          }
+          headers['Set-Cookie'] = cookies;
+        }
+        res.writeHead(200, headers);
         return res.end(html);
       }
       await r.handler({ req, res, params, query: url.searchParams, ip, admin });

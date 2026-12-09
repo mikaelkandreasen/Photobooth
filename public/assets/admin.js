@@ -22,6 +22,7 @@
         ['en', 'da'].map((l) => h('option', { value: l, selected: (ev?.lang || defaults.lang) === l }, l === 'da' ? 'Dansk' : 'English'))),
       subject: h('input', { id: 'f-sub', maxlength: 200, value: ev?.emailSubject || '' }),
       body: h('textarea', { id: 'f-body', maxlength: 2000 }, ev?.emailBody || ''),
+      gal: h('input', { id: 'f-gal', type: 'checkbox', checked: ev ? ev.boothGallery : true }),
     };
     const err = h('p', { class: 'error', role: 'alert' });
     const dlg = h('dialog', {});
@@ -54,6 +55,8 @@
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.retention', f.retention, 'f-ret')),
         h('div', {}, ...field('events.lang', f.lang, 'f-lang'))),
+      h('label', { class: 'check', for: 'f-gal' }, f.gal, h('span', {}, t('events.booth_gallery'))),
+      h('p', { class: 'muted' }, t('events.booth_gallery_hint')),
       h('label', {}, t('events.logo')),
       logoRow,
       h('p', { class: 'muted' }, t('events.logo_hint')),
@@ -70,7 +73,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value,
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked,
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

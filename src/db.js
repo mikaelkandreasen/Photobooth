@@ -70,6 +70,10 @@ const MIGRATIONS = [
     version: 2,
     sql: `ALTER TABLE events ADD COLUMN logo_file TEXT;`,
   },
+  {
+    version: 3,
+    sql: `ALTER TABLE events ADD COLUMN booth_gallery INTEGER NOT NULL DEFAULT 1;`,
+  },
 ];
 
 function migrate(db, file) {

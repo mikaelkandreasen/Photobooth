@@ -83,6 +83,14 @@ and on the **About** page together with the change log, and at `/api/version`.
 | `MAIL_MAX_ATTACH_BYTES` | 3000000 | Above this the mail contains links instead of attachments |
 | `PORT`, `DATA_DIR` | 3000, `./data` | Listen port and data directory |
 
+## Booth mode, gallery and touch
+
+Click **Open booth** on the booth computer. That browser becomes a kiosk: it can run this event's booth and
+show its gallery, but the admin login is dropped. Tapping **Admin** on the booth asks for the password again.
+Open the booth on the booth computer (not in the browser you use for admin), otherwise your admin tab is
+signed out too. The booth gallery shows web-size photos to anyone at the screen; turn it off per event for
+private events. The whole UI works by touch, and the phone camera page also works in landscape.
+
 ## If email fails
 
 Open **About** in the admin and use **Send test email**; it shows the exact error from Brevo. Typical causes:

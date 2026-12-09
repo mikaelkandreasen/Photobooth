@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en" data-title="booth.gallery">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Photobooth</title>
+<link rel="icon" type="image/svg+xml" href="/brand/SAEM_ikon_navy.svg">
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body class="booth gallerypage">
+<div class="topbar">
+  <span class="row"><img class="brandlogo" id="logo" alt=""><span class="pill" id="status"></span></span>
+  <span class="row"><a class="btn primary" id="back" href="#" data-i18n="booth.back_to_booth">Back to booth</a></span>
+</div>
+<div class="gstage" id="stage"></div>
+<div class="lightbox" id="lb" hidden>
+  <img id="lbimg" alt="">
+  <button type="button" class="lbclose" id="lbclose" aria-label="Close">×</button>
+  <button type="button" class="lbnav prev" id="lbprev" aria-label="Previous">‹</button>
+  <button type="button" class="lbnav next" id="lbnext" aria-label="Next">›</button>
+</div>
+<script src="/assets/common.js"></script>
+<script src="/assets/booth-gallery.js"></script>
+</body>
+</html>

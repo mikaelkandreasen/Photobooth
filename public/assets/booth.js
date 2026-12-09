@@ -19,6 +19,9 @@
   }
   await PB.initI18n(event.lang);
   const { t } = PB;
+  const galBtn = document.getElementById('gal');
+  galBtn.href = `/booth/${eventId}/gallery`;
+  galBtn.hidden = !event.boothGallery;
   document.getElementById('logo').src = event.logoUrl || '/brand/SAEM_logo_reverse.svg';
 
   let code = null;
@@ -137,7 +140,8 @@
   function showResult(photos) {
     setMode('result');
     const msg = h('p', { class: 'msg', role: 'status' });
-    const email = h('input', { type: 'email', required: true, autocomplete: 'email', maxlength: 254, 'aria-label': t('booth.email.label'), placeholder: t('booth.email.label') });
+    const email = h('input', { type: 'email', inputmode: 'email', required: true, autocomplete: 'email', maxlength: 254, 'aria-label': t('booth.email.label'), placeholder: t('booth.email.label') });
+    email.addEventListener('focus', () => setTimeout(() => email.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300));
     const consent = h('input', { type: 'checkbox', required: true });
     const send = h('button', { class: 'primary', type: 'submit' }, t('booth.email.send'));
     const form = h('form', { class: 'mail' },
@@ -196,7 +200,10 @@
   async function start() {
     try {
       es?.close();
-      code = (await api(`/api/events/${eventId}/booth`, { method: 'POST' })).code;
+      let saved = null;
+      try { saved = localStorage.getItem(`pb_code_${eventId}`); } catch { /* optional */ }
+      code = (await api(`/api/events/${eventId}/booth`, { method: 'POST', body: { code: saved } })).code;
+      try { localStorage.setItem(`pb_code_${eventId}`, code); } catch { /* optional */ }
       cameraOn = false;
       updateStatus();
       if (mode !== 'run') showPairing();

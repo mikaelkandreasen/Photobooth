@@ -123,5 +123,10 @@
   "about.mail_test_send": "Send test",
   "about.mail_test_ok": "Test email sent. Check the inbox (and spam folder).",
   "about.mail_test_skipped": "Not configured, nothing was sent.",
-  "about.mail_test_failed": "Sending failed:"
+  "about.mail_test_failed": "Sending failed:",
+  "booth.gallery": "Gallery",
+  "booth.back_to_booth": "Back to booth",
+  "error.gallery_disabled": "The gallery is not available for this event.",
+  "events.booth_gallery": "Show the gallery on the booth screen",
+  "events.booth_gallery_hint": "Guests can browse this event's photos on the booth screen (web-sized only, no downloads or deleting). Turn off for private events."
 }

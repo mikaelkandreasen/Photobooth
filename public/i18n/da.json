@@ -123,5 +123,10 @@
   "about.mail_test_send": "Send test",
   "about.mail_test_ok": "Test-mail sendt. Tjek indbakken (og spam).",
   "about.mail_test_skipped": "Ikke sat op, der blev ikke sendt noget.",
-  "about.mail_test_failed": "Afsendelsen mislykkedes:"
+  "about.mail_test_failed": "Afsendelsen mislykkedes:",
+  "booth.gallery": "Galleri",
+  "booth.back_to_booth": "Tilbage til booth",
+  "error.gallery_disabled": "Galleriet er ikke tilgængeligt for dette event.",
+  "events.booth_gallery": "Vis galleri på booth-skærmen",
+  "events.booth_gallery_hint": "Gæster kan se eventets billeder på booth-skærmen (kun web-størrelse, ingen download eller sletning). Slå fra til private events."
 }
