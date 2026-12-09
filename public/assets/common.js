@@ -82,7 +82,7 @@ const ASSET_V = (() => { try { return new URL(document.currentScript.src).search
   }
 
   const fmtTime = (ts) => new Date(ts).toLocaleString(lang === 'da' ? 'da-DK' : 'en-GB');
-  const fmtBytes = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
+  const fmtBytes = (n) => (n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.round(n / 1024)} KB`);
 
   async function renderHeader() {
     const header = document.getElementById('top');
@@ -91,7 +91,7 @@ const ASSET_V = (() => { try { return new URL(document.currentScript.src).search
       LANGS.map((l) => h('option', { value: l, selected: l === lang }, l === 'da' ? 'Dansk' : 'English')));
     header.append(
       h('a', { class: 'brand', href: '/admin' }, h('img', { src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM' }), h('span', { class: 'product' }, t('app.name'))),
-      h('nav', {}, h('a', { href: '/admin' }, t('nav.events')), h('a', { href: '/audit' }, t('nav.audit')), h('a', { href: '/about' }, t('nav.about'))),
+      h('nav', {}, h('a', { href: '/admin' }, t('nav.events')), h('a', { href: '/audit' }, t('nav.audit')), h('a', { href: '/privacy' }, t('nav.privacy')), h('a', { href: '/about' }, t('nav.about'))),
       sel,
       h('button', { onclick: async () => { await api('/api/logout', { method: 'POST', redirectOn401: false }); location.href = '/login'; } }, t('nav.logout')),
     );

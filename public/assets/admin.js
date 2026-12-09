@@ -11,6 +11,10 @@
     return [h('label', { for: id }, t(labelKey)), input];
   }
 
+  const pad2 = (n) => String(n).padStart(2, '0');
+  const toLocal = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+  const fromLocal = (v) => (v ? new Date(v).getTime() : null);
+
   function openDialog(ev) {
     const editing = !!ev;
     const f = {
@@ -23,6 +27,11 @@
       subject: h('input', { id: 'f-sub', maxlength: 200, value: ev?.emailSubject || '' }),
       body: h('textarea', { id: 'f-body', maxlength: 2000 }, ev?.emailBody || ''),
       gal: h('input', { id: 'f-gal', type: 'checkbox', checked: ev ? ev.boothGallery : true }),
+      qr: h('input', { id: 'f-qr', type: 'checkbox', checked: ev ? ev.qrShare : false }),
+      torch: h('select', { id: 'f-torch' }, ['off', 'shot', 'on'].map((m) => h('option', { value: m, selected: (ev?.torchMode || 'off') === m }, t(`events.torch_${m}`)))),
+      zoom: h('input', { id: 'f-zoom', type: 'number', min: 1, max: 10, step: 0.1, value: ev?.zoom ?? 1 }),
+      starts: h('input', { id: 'f-start', type: 'datetime-local', value: toLocal(ev?.startsAt) }),
+      ends: h('input', { id: 'f-end', type: 'datetime-local', value: toLocal(ev?.endsAt) }),
     };
     const err = h('p', { class: 'error', role: 'alert' });
     const dlg = h('dialog', {});
@@ -55,6 +64,16 @@
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.retention', f.retention, 'f-ret')),
         h('div', {}, ...field('events.lang', f.lang, 'f-lang'))),
+      h('div', { class: 'grid2' },
+        h('div', {}, ...field('events.torch', f.torch, 'f-torch')),
+        h('div', {}, ...field('events.zoom', f.zoom, 'f-zoom'))),
+      h('p', { class: 'muted' }, t('events.camera_hint')),
+      h('div', { class: 'grid2' },
+        h('div', {}, ...field('events.starts', f.starts, 'f-start')),
+        h('div', {}, ...field('events.ends', f.ends, 'f-end'))),
+      h('p', { class: 'muted' }, t('events.hours_hint')),
+      h('label', { class: 'check', for: 'f-qr' }, f.qr, h('span', {}, t('events.qr'))),
+      h('p', { class: 'muted' }, t('events.qr_hint')),
       h('label', { class: 'check', for: 'f-gal' }, f.gal, h('span', {}, t('events.booth_gallery'))),
       h('p', { class: 'muted' }, t('events.booth_gallery_hint')),
       h('label', {}, t('events.logo')),
@@ -73,7 +92,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked,
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

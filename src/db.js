@@ -84,6 +84,19 @@ const MIGRATIONS = [
     // keeps counting retakes and survives the retention clean-up.
     sql: `ALTER TABLE events ADD COLUMN press_count INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    version: 6,
+    // phone camera settings, opening hours, QR sharing (public per-session link)
+    sql: `
+      ALTER TABLE events ADD COLUMN torch_mode TEXT NOT NULL DEFAULT 'off';
+      ALTER TABLE events ADD COLUMN zoom REAL NOT NULL DEFAULT 1;
+      ALTER TABLE events ADD COLUMN starts_at INTEGER;
+      ALTER TABLE events ADD COLUMN ends_at INTEGER;
+      ALTER TABLE events ADD COLUMN qr_share INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE sessions ADD COLUMN token TEXT;
+      CREATE INDEX idx_sessions_token ON sessions(token);
+    `,
+  },
 ];
 
 function migrate(db, file) {

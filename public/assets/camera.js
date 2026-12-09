@@ -44,6 +44,56 @@
   const setState = (text) => { stateEl.textContent = text; };
   const setSub = (text) => { subEl.textContent = text; };
 
+  // ---- per-event camera settings (light, zoom), pushed live by the server
+  let settings = { torch: 'off', zoom: 1 };
+  async function applySettings(s) {
+    if (s) settings = { ...settings, ...s };
+    if (!track || !track.getCapabilities) return;
+    const caps = track.getCapabilities();
+    const adv = {};
+    if (caps.zoom) adv.zoom = Math.min(caps.zoom.max, Math.max(caps.zoom.min, Number(settings.zoom) || 1));
+    if (caps.torch) adv.torch = settings.torch === 'on';
+    if (Object.keys(adv).length) { try { await track.applyConstraints({ advanced: [adv] }); } catch { /* not supported on this camera */ } }
+  }
+  async function setTorch(on) {
+    if (!track?.getCapabilities?.().torch) return;
+    try { await track.applyConstraints({ advanced: [{ torch: on }] }); } catch { /* ignore */ }
+  }
+
+  // ---- battery, reported to the booth
+  let battery = null;
+  try { navigator.getBattery?.().then((b) => { battery = b; }); } catch { /* optional */ }
+  const batteryHeader = () => (battery ? `${Math.round(battery.level * 100)};${battery.charging ? 1 : 0}` : '');
+
+  // ---- upload queue: photos that could not be uploaded survive a reload and are retried (IndexedDB)
+  const idb = () => new Promise((resolve, reject) => {
+    const r = indexedDB.open('photobooth', 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('uploads', { autoIncrement: true });
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+  const tx = async (mode, fn) => { const db = await idb(); return new Promise((resolve, reject) => { const t2 = db.transaction('uploads', mode); const out = fn(t2.objectStore('uploads')); t2.oncomplete = () => resolve(out?.result); t2.onerror = () => reject(t2.error); }); };
+  const enqueue = (rec) => tx('readwrite', (s) => s.add(rec)).catch(() => {});
+  async function queued() { try { const db = await idb(); return await new Promise((resolve) => { const out = []; const c = db.transaction('uploads').objectStore('uploads').openCursor(); c.onsuccess = () => { const cur = c.result; if (cur) { out.push({ key: cur.key, ...cur.value }); cur.continue(); } else resolve(out); }; c.onerror = () => resolve([]); }); } catch { return []; } }
+  let flushing = false;
+  async function flushQueue() {
+    if (flushing) return;
+    flushing = true;
+    try {
+      const items = await queued();
+      if (items.length) setSub(t('camera.queue', { n: items.length }));
+      for (const it of items) {
+        let status = 0;
+        try {
+          status = (await fetch(`/api/camera/${it.code}/photo?photo=${it.photoId}&variant=${it.variant}${it.extra || ''}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: it.blob })).status;
+        } catch { break; } // still offline
+        if (status === 200 || [400, 404, 409, 413].includes(status)) await tx('readwrite', (s) => s.delete(it.key)).catch(() => {});
+        else break;
+      }
+    } finally { flushing = false; }
+  }
+  setInterval(() => { if (running) flushQueue(); }, 30000);
+
   async function startCamera() {
     if (stream) stream.getTracks().forEach((tr) => tr.stop());
     stream = await navigator.mediaDevices.getUserMedia({
@@ -52,6 +102,7 @@
     });
     track = stream.getVideoTracks()[0];
     video.srcObject = stream;
+    await applySettings();
     await video.play().catch(() => {});
   }
 
@@ -119,6 +170,7 @@
       setSub(t('camera.upload_retry'));
       await sleep(1000 * 2 ** attempt);
     }
+    await enqueue({ code, photoId, variant, extra, blob }); // keep it: retried later, also after a reload
     return false;
   }
 
@@ -127,9 +179,11 @@
     capturing = true;
     setState(t('camera.shooting'));
     try {
+      if (settings.torch === 'shot') { await setTorch(true); await sleep(250); }
       flash.classList.add('on');
       setTimeout(() => flash.classList.remove('on'), 80);
       const orig = await takeFull();
+      if (settings.torch === 'shot') setTorch(false);
       const { web, w, h: hgt } = await makeWeb(orig);
       thumb.src = URL.createObjectURL(web);
       thumb.style.display = 'block';
@@ -159,7 +213,7 @@
         ctx.drawImage(video, 0, 0, c.width, c.height);
         const blob = await new Promise((resolve) => c.toBlob(resolve, 'image/jpeg', 0.55));
         try {
-          const res = await fetch(`/api/camera/${code}/preview`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Client': cid }, body: blob });
+          const res = await fetch(`/api/camera/${code}/preview`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg', 'X-Client': cid, ...(batteryHeader() ? { 'X-Battery': batteryHeader() } : {}) }, body: blob });
           watching = !!(await res.json()).watching;
         } catch { /* ignore */ }
       }
@@ -210,10 +264,13 @@
       setState(t('camera.ready'));
       setSub(t('camera.connected', { event: d.event.name }));
       store.set('pb_code', code);
+      if (d.settings) applySettings(d.settings);
+      flushQueue();
       if (!running) { running = true; previewLoop(); }
       darkenSoon();
     });
     es.addEventListener('capture', (e) => onCapture(JSON.parse(e.data)));
+    es.addEventListener('settings', (e) => applySettings(JSON.parse(e.data)));
     es.addEventListener('replaced', () => { /* same phone reconnecting: nothing to do */ });
     es.addEventListener('locked', () => {
       streamGen++;

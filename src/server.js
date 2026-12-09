@@ -7,6 +7,9 @@ const path = require('node:path');
 const { loadConfig } = require('./config');
 const { openDb, audit } = require('./db');
 const { buildReport, emailsCsv, photosCsv } = require('./report');
+const { streamZip, fits } = require('./zip');
+const dnsp = require('node:dns').promises;
+const os = require('node:os');
 const { makeAuth } = require('./auth');
 const { Hub } = require('./hub');
 const { buildMail, sendMail } = require('./mail');
@@ -60,8 +63,16 @@ function createApp(overrides = {}) {
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
     boothGallery: !!e.booth_gallery,
     pressCount: e.press_count || 0,
+    torchMode: e.torch_mode || 'off', zoom: e.zoom || 1,
+    startsAt: e.starts_at || null, endsAt: e.ends_at || null, qrShare: !!e.qr_share,
   });
 
+  const window = (v) => {
+    if (v === null || v === undefined || v === '') return null;
+    const n = Number(v);
+    if (!Number.isFinite(n) || n < 0 || n > 4102444800000) throw U.httpError(400, 'invalid_time');
+    return Math.round(n);
+  };
   function parseEventInput(b) {
     const name = String(b.name ?? '').trim();
     if (!name || name.length > 100) throw U.httpError(400, 'invalid_name');
@@ -70,6 +81,7 @@ function createApp(overrides = {}) {
       if (!Number.isInteger(n) || n < min || n > max) throw U.httpError(400, code);
       return n;
     };
+    if (window(b.startsAt) && window(b.endsAt) && window(b.endsAt) <= window(b.startsAt)) throw U.httpError(400, 'invalid_time');
     const lang = b.lang === 'da' ? 'da' : 'en';
     const subject = String(b.emailSubject ?? '').slice(0, 200);
     const body = String(b.emailBody ?? '').slice(0, 2000);
@@ -80,6 +92,10 @@ function createApp(overrides = {}) {
       retention: num(b.retentionDays ?? cfg.retentionDays, 1, 365, 'invalid_retention'),
       lang, subject, body,
       boothGallery: b.boothGallery === undefined ? 1 : (b.boothGallery ? 1 : 0),
+      torch: ['off', 'shot', 'on'].includes(b.torchMode) ? b.torchMode : 'off',
+      zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
+      startsAt: window(b.startsAt), endsAt: window(b.endsAt),
+      qrShare: b.qrShare ? 1 : 0,
     };
   }
 
@@ -141,6 +157,41 @@ function createApp(overrides = {}) {
     fs.renameSync(tmp, abs);
   }
 
+  // Builds and sends the photo mail for one session and records the result (shared by the booth and the
+  // admin "send again" button). The audit log deliberately contains no email address.
+  async function deliverMail({ ev, sessionId, to, lang, ip, actor }) {
+    const photos = rows('SELECT id, idx, token, web_path, web_bytes FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', sessionId);
+    if (!photos.length) throw U.httpError(409, 'no_photos');
+    const totalBytes = photos.reduce((n, p) => n + (p.web_bytes || 0), 0);
+    const attach = totalBytes <= cfg.mailMaxAttachBytes;
+    let links;
+    if (!attach) {
+      if (!cfg.publicUrl) throw U.httpError(500, 'public_url_required');
+      links = photos.map((p) => `${cfg.publicUrl}/p/${p.token}`);
+    }
+    const logoUrl = ev.logo_file && cfg.publicUrl ? `${cfg.publicUrl}/event-logo/${ev.logo_file}` : null;
+    const mail = buildMail({ event: ev, lang, retentionDays: ev.retention_days, links, logoUrl });
+    let status = 'sent';
+    let error = null;
+    try {
+      const r = await sendMail(cfg, {
+        to, ...mail,
+        attachments: attach ? photos.map((p) => ({ name: `photo-${p.idx}.jpg`, content: fs.readFileSync(photoAbs(p.web_path)) })) : [],
+      });
+      status = r.status;
+    } catch (err) {
+      status = 'failed';
+      error = String(err.message).slice(0, 300);
+    }
+    run('INSERT INTO email_log (session_id, event_id, to_email, status, error, created_at) VALUES (?,?,?,?,?,?)', sessionId, ev.id, to, status, error, Date.now());
+    if (error) console.error('[mail] sending failed:', scrub(error, to));
+    audit(db, actor, ip, status === 'failed' ? 'email_failed' : 'email_sent', {
+      event: ev.id, session: sessionId, status, mode: attach ? 'attachments' : 'links', ...(actor === 'admin' ? { resent: true } : {}),
+      ...(error ? { error: scrub(error, to) } : {}),
+    });
+    return { status, error: error ? scrub(error, to) : null };
+  }
+
   // ---------------------------------------------------------------- routes
   const routes = [];
   function route(method, pattern, opts, handler) {
@@ -167,6 +218,7 @@ function createApp(overrides = {}) {
   route('GET', '/booth/:id/gallery', boothPage('booth-gallery.html'), null);
   route('GET', '/gallery/:id', adminPage('gallery.html'), null);
   route('GET', '/report/:id', adminPage('report.html'), null);
+  route('GET', '/privacy', adminPage('privacy.html'), null);
   route('GET', '/audit', adminPage('audit.html'), null);
   route('GET', '/about', adminPage('about.html'), null);
   route('GET', '/c', page('camera.html'), null);
@@ -274,8 +326,8 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery) VALUES (?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -289,9 +341,10 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, params.id,
     );
+    for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
     U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
   });
@@ -410,11 +463,14 @@ function createApp(overrides = {}) {
   route('POST', '/api/booth/:code/sessions', BOOTH_CODE, ({ res, params }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
+    const now = Date.now();
+    if ((booth.starts_at && now < booth.starts_at) || (booth.ends_at && now > booth.ends_at)) throw U.httpError(403, 'event_closed');
     const id = U.uuid();
-    run('INSERT INTO sessions (id, event_id, created_at) VALUES (?,?,?)', id, booth.id, Date.now());
+    const shareToken = booth.qr_share ? U.token(16) : null;
+    run('INSERT INTO sessions (id, event_id, created_at, token) VALUES (?,?,?,?)', id, booth.id, now, shareToken);
     run('UPDATE events SET press_count = press_count + 1 WHERE id = ?', booth.id);
     const pressCount = row('SELECT press_count FROM events WHERE id = ?', booth.id).press_count;
-    U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown, pressCount });
+    U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown, pressCount, shareToken, shareUrl: shareToken && cfg.publicUrl ? `${cfg.publicUrl}/s/${shareToken}` : null });
   });
 
   route('POST', '/api/booth/:code/trigger', BOOTH_CODE, async ({ req, res, params }) => {
@@ -455,39 +511,10 @@ function createApp(overrides = {}) {
     if (row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n >= 3) {
       throw U.httpError(429, 'mail_limit_session');
     }
-    const photos = rows('SELECT id, idx, token, web_path, web_bytes FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id);
-    if (!photos.length) throw U.httpError(409, 'no_photos');
+    if (!row('SELECT 1 FROM photos WHERE session_id = ? AND web_path IS NOT NULL', s.id)) throw U.httpError(409, 'no_photos');
     mailLimiter.record(ip);
-
-    const lang = b.lang === 'da' ? 'da' : booth.lang;
-    const totalBytes = photos.reduce((n, p) => n + (p.web_bytes || 0), 0);
-    const attach = totalBytes <= cfg.mailMaxAttachBytes;
-    let links;
-    if (!attach) {
-      if (!cfg.publicUrl) throw U.httpError(500, 'public_url_required');
-      links = photos.map((p) => `${cfg.publicUrl}/p/${p.token}`);
-    }
-    const logoUrl = booth.logo_file && cfg.publicUrl ? `${cfg.publicUrl}/event-logo/${booth.logo_file}` : null;
-    const mail = buildMail({ event: booth, lang, retentionDays: booth.retention_days, links, logoUrl });
-    let status = 'sent';
-    let error = null;
-    try {
-      const r = await sendMail(cfg, {
-        to, ...mail,
-        attachments: attach ? photos.map((p) => ({ name: `photo-${p.idx}.jpg`, content: fs.readFileSync(photoAbs(p.web_path)) })) : [],
-      });
-      status = r.status;
-    } catch (err) {
-      status = 'failed';
-      error = String(err.message).slice(0, 300);
-    }
-    run('INSERT INTO email_log (session_id, event_id, to_email, status, error, created_at) VALUES (?,?,?,?,?,?)', s.id, booth.id, to, status, error, Date.now());
-    if (error) console.error('[mail] sending failed:', scrub(error, to));
-    // The audit log deliberately contains no email address; failures include the (scrubbed) reason.
-    audit(db, 'guest', ip, status === 'failed' ? 'email_failed' : 'email_sent', {
-      event: booth.id, session: s.id, status, mode: attach ? 'attachments' : 'links',
-      ...(error ? { error: scrub(error, to) } : {}),
-    });
+    const r = await deliverMail({ ev: booth, sessionId: s.id, to, lang: b.lang === 'da' ? 'da' : booth.lang, ip, actor: 'guest' });
+    const status = r.status;
     if (status === 'failed') throw U.httpError(502, 'mail_failed');
     U.sendJson(res, 200, { ok: true, status });
   });
@@ -531,6 +558,117 @@ function createApp(overrides = {}) {
     }
   });
 
+  // --- admin: send the photos again (only to an address that already received them)
+  route('POST', '/api/sessions/:id/resend', ADMIN, async ({ req, res, params, ip }) => {
+    const s = row('SELECT id, event_id FROM sessions WHERE id = ?', params.id);
+    if (!s) throw U.httpError(404, 'not_found');
+    const to = String((await U.readJson(req)).to ?? '').trim();
+    if (!row("SELECT 1 FROM email_log WHERE session_id = ? AND lower(to_email) = lower(?) AND status = 'sent'", s.id, to)) throw U.httpError(403, 'recipient_not_allowed');
+    if (mailLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    mailLimiter.record(ip);
+    const ev = row('SELECT * FROM events WHERE id = ?', s.event_id);
+    const r = await deliverMail({ ev, sessionId: s.id, to, lang: ev.lang, ip, actor: 'admin' });
+    if (r.status === 'failed') { U.sendJson(res, 502, { error: 'mail_failed', detail: r.error }); return; }
+    U.sendJson(res, 200, { ok: true, status: r.status });
+  });
+
+  // --- admin: download all photos of an event as one ZIP (originals where available)
+  route('GET', '/api/events/:id/photos.zip', ADMIN, async ({ res, params, ip }) => {
+    const e = row('SELECT * FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const pad = (n) => String(n).padStart(2, '0');
+    const entries = rows('SELECT id, session_id, idx, created_at, web_path, orig_path FROM photos WHERE event_id = ? AND web_path IS NOT NULL ORDER BY created_at, idx', e.id)
+      .map((p) => {
+        const d = new Date(p.created_at);
+        let abs; try { abs = photoAbs(p.orig_path || p.web_path); fs.statSync(abs); } catch { return null; }
+        return { name: `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}_${p.session_id.slice(0, 6)}_${p.idx}.jpg`, abs, mtime: p.created_at };
+      }).filter(Boolean);
+    if (!entries.length) throw U.httpError(404, 'no_photos');
+    if (!fits(entries)) throw U.httpError(413, 'zip_too_large');
+    const fname = `photos-${e.name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'event'}-${new Date().toISOString().slice(0, 10)}.zip`;
+    audit(db, 'admin', ip, 'photos_zip_downloaded', { event: e.id, photos: entries.length });
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${fname}"`, 'Cache-Control': 'private, no-store' });
+    await streamZip(res, entries);
+  });
+
+  // --- admin: privacy requests. Find / delete everything tied to one email address.
+  route('POST', '/api/privacy/search', ADMIN, async ({ req, res, ip }) => {
+    const email = String((await U.readJson(req)).email ?? '').trim();
+    if (!EMAIL_RE.test(email)) throw U.httpError(400, 'invalid_email');
+    U.sendJson(res, 200, privacyScan(email));
+  });
+  route('POST', '/api/privacy/delete', ADMIN, async ({ req, res, ip }) => {
+    const email = String((await U.readJson(req)).email ?? '').trim();
+    if (!EMAIL_RE.test(email)) throw U.httpError(400, 'invalid_email');
+    const found = privacyScan(email);
+    let photos = 0;
+    for (const sid of found.sessionIds) photos += deleteSession(db, cfg.dataDir, sid);
+    run('DELETE FROM email_log WHERE lower(to_email) = lower(?)', email);
+    audit(db, 'admin', ip, 'privacy_delete', { sessions: found.sessions, photos }); // no address in the log
+    U.sendJson(res, 200, { ok: true, sessions: found.sessions, photos });
+  });
+  function privacyScan(email) {
+    const sessionIds = rows('SELECT DISTINCT session_id FROM email_log WHERE lower(to_email) = lower(?) AND session_id IS NOT NULL', email).map((r) => r.session_id);
+    const photos = sessionIds.reduce((n, id) => n + row('SELECT COUNT(*) AS n FROM photos WHERE session_id = ?', id).n, 0);
+    const mails = row('SELECT COUNT(*) AS n FROM email_log WHERE lower(to_email) = lower(?)', email).n;
+    const events = [...new Set(sessionIds.map((id) => row('SELECT e.name AS name FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.id = ?', id)?.name).filter(Boolean))];
+    return { sessions: sessionIds.length, photos, mails, events, sessionIds };
+  }
+
+  // --- admin: disk space, stored photos, database backup
+  route('GET', '/api/system', ADMIN, ({ res }) => {
+    let disk = null;
+    try { const st = fs.statfsSync(cfg.dataDir); disk = { free: st.bavail * st.bsize, total: st.blocks * st.bsize }; } catch { /* not supported */ }
+    const agg = row('SELECT COUNT(*) AS n, COALESCE(SUM(COALESCE(orig_bytes,0) + COALESCE(web_bytes,0)),0) AS bytes FROM photos WHERE web_path IS NOT NULL');
+    let dbBytes = 0; try { dbBytes = fs.statSync(path.join(cfg.dataDir, 'photobooth.db')).size; } catch { /* ignore */ }
+    U.sendJson(res, 200, { disk, photos: agg.n, photoBytes: agg.bytes, dbBytes, retentionDays: cfg.retentionDays });
+  });
+  route('GET', '/api/backup/db', ADMIN, ({ res, ip }) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'pbbak-'));
+    const file = path.join(dir, 'photobooth.sqlite');
+    db.exec(`VACUUM INTO '${file}'`);
+    audit(db, 'admin', ip, 'db_backup_downloaded');
+    const size = fs.statSync(file).size;
+    res.writeHead(200, { 'Content-Type': 'application/vnd.sqlite3', 'Content-Length': size, 'Content-Disposition': `attachment; filename="photobooth-${new Date().toISOString().slice(0, 10)}.sqlite"`, 'Cache-Control': 'private, no-store' });
+    const stream = fs.createReadStream(file);
+    stream.pipe(res);
+    res.on('close', () => fs.rmSync(dir, { recursive: true, force: true }));
+  });
+
+  // --- admin: are SPF / DKIM / DMARC set up for the sender domain? (informational)
+  route('GET', '/api/mail/dns', ADMIN, async ({ res }) => {
+    const domain = String(cfg.mailFromEmail || '').split('@')[1] || '';
+    if (!domain) return U.sendJson(res, 200, { domain: null });
+    const resolver = cfg.dnsResolver || dnsp;
+    const txt = async (name) => { try { return (await resolver.resolveTxt(name)).map((a) => a.join('')); } catch { return []; } };
+    const cname = async (name) => { try { return await resolver.resolveCname(name); } catch { return []; } };
+    const spf = (await txt(domain)).filter((v) => v.toLowerCase().startsWith('v=spf1'));
+    const dmarc = (await txt(`_dmarc.${domain}`)).filter((v) => v.toLowerCase().startsWith('v=dmarc1'));
+    let dkim = null;
+    for (const sel of ['brevo1', 'brevo2']) if ((await cname(`${sel}._domainkey.${domain}`)).length) { dkim = sel; break; }
+    if (!dkim && (await txt(`mail._domainkey.${domain}`)).some((v) => /v=dkim1/i.test(v))) dkim = 'mail';
+    U.sendJson(res, 200, {
+      domain,
+      spf: { found: spf.length > 0, brevo: spf.some((v) => /brevo|sendinblue/i.test(v)) },
+      dmarc: { found: dmarc.length > 0 },
+      dkim: { found: !!dkim, selector: dkim },
+    });
+  });
+
+  // --- public share page for one session (only when the event has QR sharing on; unguessable token)
+  route('GET', '/s/:token', page('session.html'), null);
+  route('GET', '/api/s/:token', PUBLIC, ({ res, params }) => {
+    const s = row('SELECT s.id AS id, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
+    if (!s) throw U.httpError(404, 'not_found');
+    const photos = rows('SELECT idx, token, orig_path FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id).map((p) => ({ idx: p.idx, token: p.token, hasOriginal: !!p.orig_path }));
+    U.sendJson(res, 200, { event: { name: s.name, lang: s.lang, logoUrl: s.logo_file ? `/event-logo/${s.logo_file}` : null }, photos, expiresAt: s.created_at + s.retention_days * 86400000 });
+  });
+  route('GET', '/o/:token', PUBLIC, ({ res, params }) => {
+    const p = row('SELECT p.orig_path AS orig_path, p.id AS id FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.token = ? AND s.token IS NOT NULL', params.token);
+    if (!p || !p.orig_path) throw U.httpError(404, 'not_found');
+    sendFile(res, photoAbs(p.orig_path), { download: true, name: `photo-${p.id.slice(0, 8)}.jpg` });
+  });
+
   // --- camera (phone side of the relay; authenticated by the pairing code)
   // A paired phone owns the booth: another phone cannot take over while the owner is connected or was seen
   // in the last LOCK_GRACE_MS. The owner is identified by a random id that its browser keeps (not secret
@@ -569,7 +707,7 @@ function createApp(overrides = {}) {
       if (o && o.cid === cid) o.seen = Date.now();
       if (!hub.count(key)) hub.publish(`b:${booth.code}`, 'camera', { connected: false });
     });
-    Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang } });
+    Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang }, settings: { torch: booth.torch_mode, zoom: booth.zoom } });
     hub.publish(`b:${booth.code}`, 'camera', { connected: true });
   });
 
@@ -580,7 +718,9 @@ function createApp(overrides = {}) {
     owner.seen = Date.now();
     const buf = await U.readBody(ctx.req, cfg.maxPreviewBytes);
     if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
-    const watching = hub.publish(`b:${booth.code}`, 'preview', { img: buf.toString('base64') }) > 0;
+    const bm = /^(\d{1,3});([01])$/.exec(String(ctx.req.headers['x-battery'] || ''));
+    const battery = bm && Number(bm[1]) <= 100 ? { level: Number(bm[1]), charging: bm[2] === '1' } : undefined;
+    const watching = hub.publish(`b:${booth.code}`, 'preview', { img: buf.toString('base64'), battery }) > 0;
     U.sendJson(ctx.res, 200, { watching });
   });
 

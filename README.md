@@ -155,3 +155,26 @@ npm run dev       # http://localhost:3000, password "admin"
 
 Camera access works on `http://localhost`, so booth and phone page can be tried on one machine.
 Release zips are named `photobooth-v<version>.zip` and include `.git`.
+
+
+## Backup
+
+Everything lives in the `photobooth-data` volume (database plus photos). Photos expire after the retention period anyway, so the important part is the database.
+- Quick: About > Storage and backup > "Download database backup".
+- Full: stop nothing, just archive the volume, e.g. `docker run --rm -v photobooth-data:/d -v "$PWD":/b alpine tar czf /b/photobooth-data-$(date +%F).tgz -C /d .`
+- Migrations make an automatic `photobooth.db.bak-v<N>` copy before changing the schema.
+
+## Monitoring (Uptime Kuma)
+
+Add an HTTP(s) monitor for `https://photobooth.saem.dk/healthz` (expect 200, interval 60 s). The disk-space warning is also shown in About.
+
+## Email deliverability (Brevo)
+
+Authenticate the sender domain in Brevo (Senders, Domains & Dedicated IPs): add the DKIM records, an SPF record that includes `spf.brevo.com`, and a DMARC record such as `v=DMARC1; p=none; rua=mailto:you@yourdomain`. About shows what the server can see in DNS.
+
+## Event features (0.5)
+
+- **Phone light / zoom**: per event, applied on Android Chrome when the camera supports them.
+- **Opening hours**: outside the window the booth refuses new photos.
+- **QR sharing**: anyone with the link can see that session's photos until retention deletes them. Off by default.
+- **Privacy**: `/privacy` finds and deletes data for one email address.

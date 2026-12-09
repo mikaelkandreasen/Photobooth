@@ -67,6 +67,11 @@
 
     h('h2', {}, t('report.sessions_title')),
     table([t('report.col_time'), t('report.col_photos'), t('report.col_status'), t('report.col_recipient'), t('report.col_last')],
-      r.sessions.map((x) => [time(x.firstPhotoAt), x.photos, statusText(x.status), x.recipients.join(', ') || '–', time(x.lastMailAt)])),
+      r.sessions.map((x) => [time(x.firstPhotoAt), x.photos, statusText(x.status),
+        x.recipients.length ? x.recipients.map((to) => h('div', {}, to, ' ', h('button', { type: 'button', class: 'small', onclick: async (ev) => {
+          if (!confirm(t('report.resend_confirm', { email: to }))) return;
+          const btn = ev.currentTarget; btn.disabled = true;
+          try { await api(`/api/sessions/${x.id}/resend`, { method: 'POST', body: { to } }); btn.textContent = t('report.resend_ok'); } catch (ex) { btn.disabled = false; alert(ex.detail || errorText(ex)); }
+        } }, t('report.resend')))) : '–', time(x.lastMailAt)])),
   );
 })();

@@ -233,3 +233,23 @@ table.report { background: #fff; border: 1px solid var(--line); }
 main h2 { margin-top: 1.75rem; }
 .booth .pill.presses { background: rgba(11,31,58,.7); color: var(--gold); font-weight: 600; }
 @media (max-width: 700px) { .booth .topbar .pill.presses { display: none; } }
+
+/* v0.5: booth result row, QR, battery, public share page, small buttons */
+.booth .resultrow { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: flex-start; justify-content: center; width: min(900px, 100%); }
+.booth .qrbox { text-align: center; }
+.booth .qrbox img { width: 180px; height: 180px; background: #fff; border-radius: var(--radius); padding: 4px; display: block; margin: 0 auto .4rem; }
+.booth .qrbox p { margin: 0; color: var(--stone); font-size: .95rem; }
+.booth .pill.battery { color: var(--stone); }
+.booth .pill.battery.warn { background: #b3261e; border-color: #b3261e; color: #fff; font-weight: 600; }
+@media (max-width: 700px) { .booth .topbar .pill.battery.warn { display: inline-block; } }
+button.small { min-height: 0; padding: .1rem .6rem; font-size: .8rem; margin-left: .5rem; }
+body.share { background: var(--navy); color: var(--stone); min-height: 100vh; }
+.sharewrap { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 3rem; text-align: center; }
+.sharewrap img.logo { max-height: 70px; max-width: 260px; width: auto; }
+.sharewrap h1 { font-family: var(--font-display); color: var(--stone); font-size: 2.4rem; margin-top: 1rem; }
+.sharewrap .muted { color: #aab4c4; }
+.sharegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
+.sharegrid figure { margin: 0; }
+.sharegrid img { width: 100%; border-radius: var(--radius); display: block; margin-bottom: .6rem; }
+.sharegrid .btn { margin: .2rem; }
+.sharewrap .btn:not(.primary) { background: transparent; color: var(--stone); border-color: var(--navy-line); }

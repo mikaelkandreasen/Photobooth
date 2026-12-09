@@ -69,6 +69,15 @@
   }
   updateCount();
 
+  const batteryEl = document.getElementById('battery');
+  function updateBattery(b) {
+    batteryEl.hidden = false;
+    const low = b.level <= 20 && !b.charging;
+    batteryEl.textContent = low ? t('booth.battery_low', { n: b.level }) : `${t('booth.battery', { n: b.level })}${b.charging ? ' ⚡' : ''}`;
+    batteryEl.classList.toggle('warn', low);
+  }
+  let share = null;
+
   function updateStatus() {
     statusEl.textContent = `${event.name} · ${cameraOn ? t('booth.camera.connected') : t('booth.camera.disconnected')}`;
     statusEl.classList.toggle('on', cameraOn);
@@ -124,6 +133,7 @@
     try {
       const s = await api(`/api/booth/${code}/sessions`, { method: 'POST' });
       session = s.sessionId;
+      share = s.shareToken ? (s.shareUrl || `${location.origin}/s/${s.shareToken}`) : null;
       if (Number.isInteger(s.pressCount)) { presses = s.pressCount; updateCount(); }
       for (let i = 1; i <= event.shots; i++) {
         await countdown(event.countdown, i);
@@ -178,10 +188,14 @@
         msg.textContent = errorText(ex);
       } finally { send.disabled = false; }
     });
+    let qrBox = '';
+    if (share) {
+      try { qrBox = h('div', { class: 'qrbox' }, h('img', { src: QR.svgUri(share), alt: '' }), h('p', {}, t('booth.qr_title'))); } catch { /* link too long for the QR encoder: skip */ }
+    }
     stage.replaceChildren(
       h('h1', {}, t('booth.result.title')),
       h('div', { class: 'results' }, photos.map((p) => h('img', { src: `/p/${p.token}`, alt: '' }))),
-      form,
+      h('div', { class: 'resultrow' }, form, qrBox),
       h('div', { class: 'row' },
         h('button', { type: 'button', onclick: retake }, t('booth.retake')),
         h('button', { type: 'button', onclick: showReady }, t('booth.done'))),
@@ -205,7 +219,7 @@
   function connect() {
     es = new EventSource(`/api/booth/${code}/stream`);
     es.addEventListener('camera', (e) => onCamera(JSON.parse(e.data).connected));
-    es.addEventListener('preview', (e) => { previewImg.src = `data:image/jpeg;base64,${JSON.parse(e.data).img}`; previewImg.hidden = false; });
+    es.addEventListener('preview', (e) => { const d = JSON.parse(e.data); previewImg.src = `data:image/jpeg;base64,${d.img}`; previewImg.hidden = false; if (d.battery) updateBattery(d.battery); });
     es.addEventListener('photo', (e) => { const d = JSON.parse(e.data); waiters.get(d.idx)?.resolve(d); });
     es.onerror = () => {
       // CLOSED means the server refused the stream (e.g. restart or expired login): start over.

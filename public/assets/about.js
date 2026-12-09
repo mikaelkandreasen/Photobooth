@@ -31,6 +31,23 @@
     } finally { send.disabled = false; }
   });
 
+  const sys = await api('/api/system').catch(() => null);
+  const dns = await api('/api/mail/dns').catch(() => null);
+  const line = (ok, text) => h('p', { class: ok ? 'ok' : 'error' }, (ok ? '✓ ' : '✗ ') + text);
+  const storage = sys && h('div', { class: 'card' },
+    sys.disk ? line(sys.disk.free > 2e9 && sys.disk.free / sys.disk.total > 0.1, t('about.disk', { free: PB.fmtBytes(sys.disk.free), total: PB.fmtBytes(sys.disk.total) })) : '',
+    sys.disk && (sys.disk.free <= 2e9 || sys.disk.free / sys.disk.total <= 0.1) ? h('p', { class: 'error' }, t('about.disk_low')) : '',
+    h('p', {}, t('about.stored', { n: sys.photos, size: PB.fmtBytes(sys.photoBytes), db: PB.fmtBytes(sys.dbBytes) })),
+    h('p', {}, h('a', { class: 'btn', href: '/api/backup/db' }, t('about.backup'))),
+    h('p', { class: 'muted' }, t('about.backup_hint')));
+  const deliver = dns && h('div', { class: 'card' },
+    dns.domain ? [
+      h('p', {}, t('about.dns_domain', { domain: dns.domain })),
+      line(dns.spf.found && dns.spf.brevo, dns.spf.found ? (dns.spf.brevo ? t('about.dns_spf_ok') : t('about.dns_spf_partial')) : t('about.dns_spf_missing')),
+      line(dns.dkim.found, dns.dkim.found ? t('about.dns_dkim_ok', { selector: dns.dkim.selector }) : t('about.dns_dkim_missing')),
+      line(dns.dmarc.found, dns.dmarc.found ? t('about.dns_dmarc_ok') : t('about.dns_dmarc_missing')),
+      h('p', { class: 'muted' }, t('about.dns_note'))] : h('p', { class: 'muted' }, t('about.dns_none')));
+
   main.replaceChildren(
     h('h1', {}, t('about.title')),
     h('div', { class: 'card' },
@@ -40,6 +57,8 @@
     h('div', { class: 'card' },
       h('p', { class: mail.configured ? 'ok' : 'error' }, mail.configured ? t('about.mail_ok', { from: mail.from }) : t('about.mail_missing')),
       form),
+    ...(deliver ? [h('h2', {}, t('about.dns')), deliver] : []),
+    ...(storage ? [h('h2', {}, t('about.system')), storage] : []),
     h('h2', {}, t('about.changelog')),
     h('pre', {}, log),
   );

@@ -84,7 +84,7 @@ function buildReport(db, event) {
     window: { from: photoRows[0]?.at ?? null, to: photoRows[photoRows.length - 1]?.at ?? null, firstExpiry: photoRows[0] ? photoRows[0].at + event.retention_days * 86400000 : null },
     summary: { ...sum, uniqueEmails: emailed.length, repeatEmails: emailed.filter((e) => e.sessions > 1).length },
     emails,
-    sessions: sessionRows.map(({ id, ...r }) => ({ session: id.slice(0, 8), ...r })),
+    sessions: sessionRows.map((r) => ({ session: r.id.slice(0, 8), ...r })),
     photos: photoRows.map(({ session, ...r }) => ({ session: session.slice(0, 8), ...r })),
   };
 }

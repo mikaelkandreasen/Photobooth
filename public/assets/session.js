@@ -1,0 +1,30 @@
+'use strict';
+
+// Public page behind the QR code: the guest's photos from one session.
+(async () => {
+  const { t, h, fmtTime } = PB;
+  const main = document.getElementById('main');
+  const token = location.pathname.split('/')[2];
+  let data;
+  try {
+    const res = await fetch(`/api/s/${encodeURIComponent(token)}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error('nf');
+    data = await res.json();
+  } catch {
+    await PB.initI18n();
+    main.replaceChildren(h('img', { class: 'logo', src: '/brand/SAEM_logo_reverse.svg', alt: 'SAEM' }), h('p', {}, t('session.not_found')));
+    return;
+  }
+  await PB.initI18n(data.event.lang);
+  document.title = `${t('session.title')} - ${data.event.name}`;
+  main.replaceChildren(
+    h('img', { class: 'logo', src: data.event.logoUrl || '/brand/SAEM_logo_reverse.svg', alt: '' }),
+    h('h1', {}, t('session.title')),
+    h('p', { class: 'muted' }, data.event.name),
+    h('div', { class: 'sharegrid' }, data.photos.map((p) => h('figure', {},
+      h('img', { src: `/p/${p.token}`, alt: '', loading: 'lazy' }),
+      h('a', { class: 'btn primary', href: `/p/${p.token}`, download: `photo-${p.idx}.jpg` }, t('session.download')),
+      p.hasOriginal ? h('a', { class: 'btn', href: `/o/${p.token}` }, t('session.download_original')) : ''))),
+    h('p', { class: 'muted' }, t('session.expires', { time: fmtTime(data.expiresAt) })),
+  );
+})();

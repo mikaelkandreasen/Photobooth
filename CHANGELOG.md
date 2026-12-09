@@ -4,6 +4,18 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.5.0
+
+- Event settings: phone light (off / flash during photo / always on), zoom, opening hours; changes reach the phone live.
+- Optional QR code on the booth result screen with a private public page per session (`/s/<token>`) for photo and original download.
+- Download all photos of an event as ZIP (gallery).
+- Privacy page: search and delete everything tied to one email address (audit-logged, counts only).
+- Report: send photos again to an address that already received them.
+- Booth shows phone battery, warns below 20 % when not charging.
+- Phone keeps failed uploads in IndexedDB and retries after reconnect or reload.
+- About: disk space and storage, database backup download, SPF/DKIM/DMARC check for the sender domain.
+- Migration v6 (automatic backup `photobooth.db.bak-v5` before it runs).
+
 ## [0.4.1] - 2026-12-09
 
 ### Added
