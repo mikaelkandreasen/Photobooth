@@ -178,3 +178,7 @@ Authenticate the sender domain in Brevo (Senders, Domains & Dedicated IPs): add 
 - **Opening hours**: outside the window the booth refuses new photos.
 - **QR sharing**: anyone with the link can see that session's photos until retention deletes them. Off by default.
 - **Privacy**: `/privacy` finds and deletes data for one email address.
+
+## Themes
+
+Pick a theme per event in the event dialog. Themes are defined in `public/assets/themes.js` (colours, motifs, garlands); add a theme there plus a `theme.<id>` name in both `public/i18n/*.json` files. Animations stop automatically if the screen is set to "reduce motion".

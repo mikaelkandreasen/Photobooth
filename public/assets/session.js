@@ -16,6 +16,7 @@
     return;
   }
   await PB.initI18n(data.event.lang);
+  Themes.apply(data.event.theme, { top: '0px' });
   document.title = `${t('session.title')} - ${data.event.name}`;
   main.replaceChildren(
     h('img', { class: 'logo', src: data.event.logoUrl || '/brand/SAEM_logo_reverse.svg', alt: '' }),

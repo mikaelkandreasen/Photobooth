@@ -127,3 +127,22 @@ test('public share page and original download need the session token (QR sharing
   assert.equal((await realFetch(`${base}/o/ptok-shrbbbbb-1`)).status, 404); // not shared: originals stay private
   assert.equal((await realFetch(`${base}/s/share-token-0000000000`)).status, 200);
 });
+
+test('themes: validated, saved, returned and every theme builds', async () => {
+  const Themes = require('../public/assets/themes.js');
+  for (const id of Themes.ids) {
+    const b = Themes.build(id);
+    assert.ok(b, id);
+    for (const n of b.nodes) assert.ok(n.uri.startsWith('data:image/svg+xml'), id);
+    assert.ok(Themes.swatch(id).uris.length >= 2, id);
+  }
+  assert.ok(Themes.ids.includes('christmas') && Themes.ids.includes('copper'));
+  const bad = await call('POST', '/api/events', { body: { name: 'X', theme: 'nope' } });
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error, 'invalid_theme');
+  const ok = await call('POST', '/api/events', { body: { name: 'X', theme: 'copper' } });
+  assert.equal(ok.status, 201);
+  assert.equal(ok.json.theme, 'copper');
+  const upd = await call('PUT', `/api/events/${ok.json.id}`, { body: { name: 'X', theme: 'easter' } });
+  assert.equal(upd.json.theme, 'easter');
+});

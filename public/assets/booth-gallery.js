@@ -18,6 +18,7 @@
   await PB.initI18n(data.event.lang);
   const { t } = PB;
   document.title = `${t('booth.gallery')} - ${data.event.name}`;
+  Themes.apply(data.event.theme, { top: '4.4rem' });
   document.getElementById('logo').src = data.event.logoUrl || '/brand/SAEM_logo_reverse.svg';
   document.getElementById('status').textContent = data.event.name;
 

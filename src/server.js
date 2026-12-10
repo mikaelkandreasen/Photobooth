@@ -15,6 +15,7 @@ const { Hub } = require('./hub');
 const { buildMail, sendMail } = require('./mail');
 const { purgeExpired, deleteSession, deleteEvent } = require('./retention');
 const U = require('./util');
+const Themes = require('../public/assets/themes.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const CHANGELOG = path.join(__dirname, '..', 'CHANGELOG.md');
@@ -65,6 +66,7 @@ function createApp(overrides = {}) {
     pressCount: e.press_count || 0,
     torchMode: e.torch_mode || 'off', zoom: e.zoom || 1,
     startsAt: e.starts_at || null, endsAt: e.ends_at || null, qrShare: !!e.qr_share,
+    theme: Themes.ids.includes(e.theme) ? e.theme : 'default',
   });
 
   const window = (v) => {
@@ -96,6 +98,7 @@ function createApp(overrides = {}) {
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
       qrShare: b.qrShare ? 1 : 0,
+      theme: b.theme === undefined || b.theme === null ? 'default' : (Themes.ids.includes(b.theme) ? b.theme : (() => { throw U.httpError(400, 'invalid_theme'); })()),
     };
   }
 
@@ -326,8 +329,8 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -341,8 +344,8 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, params.id,
     );
     for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
@@ -378,7 +381,7 @@ function createApp(overrides = {}) {
     if (!e.booth_gallery) throw U.httpError(403, 'gallery_disabled');
     const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL ORDER BY s.created_at DESC, p.idx LIMIT 400', params.id)
       .map((p) => ({ id: p.id, createdAt: p.created_at }));
-    U.sendJson(res, 200, { event: { id: e.id, name: e.name, logoUrl: eventOut(e).logoUrl, lang: e.lang }, photos });
+    U.sendJson(res, 200, { event: { id: e.id, name: e.name, logoUrl: eventOut(e).logoUrl, lang: e.lang, theme: eventOut(e).theme }, photos });
   });
   // --- event report (admin only: contains email addresses). Built from the data still stored, which the
   // retention job deletes after the event's retention period (default 30 days).
@@ -658,10 +661,10 @@ function createApp(overrides = {}) {
   // --- public share page for one session (only when the event has QR sharing on; unguessable token)
   route('GET', '/s/:token', page('session.html'), null);
   route('GET', '/api/s/:token', PUBLIC, ({ res, params }) => {
-    const s = row('SELECT s.id AS id, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
+    const s = row('SELECT s.id AS id, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.theme AS theme, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
     if (!s) throw U.httpError(404, 'not_found');
     const photos = rows('SELECT idx, token, orig_path FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id).map((p) => ({ idx: p.idx, token: p.token, hasOriginal: !!p.orig_path }));
-    U.sendJson(res, 200, { event: { name: s.name, lang: s.lang, logoUrl: s.logo_file ? `/event-logo/${s.logo_file}` : null }, photos, expiresAt: s.created_at + s.retention_days * 86400000 });
+    U.sendJson(res, 200, { event: { name: s.name, lang: s.lang, logoUrl: s.logo_file ? `/event-logo/${s.logo_file}` : null, theme: Themes.ids.includes(s.theme) ? s.theme : 'default' }, photos, expiresAt: s.created_at + s.retention_days * 86400000 });
   });
   route('GET', '/o/:token', PUBLIC, ({ res, params }) => {
     const p = row('SELECT p.orig_path AS orig_path, p.id AS id FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.token = ? AND s.token IS NOT NULL', params.token);

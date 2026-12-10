@@ -20,6 +20,7 @@
   await PB.initI18n(event.lang);
   const { t } = PB;
   const galBtn = document.getElementById('gal');
+  Themes.apply(event.theme, { top: '4.4rem' });
   galBtn.href = `/booth/${eventId}/gallery`;
   galBtn.hidden = !event.boothGallery;
   document.getElementById('logo').src = event.logoUrl || '/brand/SAEM_logo_reverse.svg';

@@ -97,6 +97,11 @@ const MIGRATIONS = [
       CREATE INDEX idx_sessions_token ON sessions(token);
     `,
   },
+  {
+    version: 7,
+    // booth theme (colours and graphics), chosen per event; 'default' = plain SAEM look
+    sql: `ALTER TABLE events ADD COLUMN theme TEXT NOT NULL DEFAULT 'default';`,
+  },
 ];
 
 function migrate(db, file) {

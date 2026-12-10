@@ -27,6 +27,16 @@
       subject: h('input', { id: 'f-sub', maxlength: 200, value: ev?.emailSubject || '' }),
       body: h('textarea', { id: 'f-body', maxlength: 2000 }, ev?.emailBody || ''),
       gal: h('input', { id: 'f-gal', type: 'checkbox', checked: ev ? ev.boothGallery : true }),
+      theme: (() => {
+        const cur = ev?.theme || 'default';
+        return h('div', { class: 'themes', role: 'radiogroup', 'aria-label': t('events.theme') }, Themes.ids.map((id) => {
+          const sw = Themes.swatch(id);
+          return h('label', { class: 'themeopt' },
+            h('input', { type: 'radio', name: 'theme', value: id, checked: id === cur }),
+            h('span', { class: 'tsw', style: `background:${sw.bg}` }, sw.uris.map((u) => h('img', { src: u, alt: '' }))),
+            h('span', { class: 'n' }, t(`theme.${id}`)));
+        }));
+      })(),
       qr: h('input', { id: 'f-qr', type: 'checkbox', checked: ev ? ev.qrShare : false }),
       torch: h('select', { id: 'f-torch' }, ['off', 'shot', 'on'].map((m) => h('option', { value: m, selected: (ev?.torchMode || 'off') === m }, t(`events.torch_${m}`)))),
       zoom: h('input', { id: 'f-zoom', type: 'number', min: 1, max: 10, step: 0.1, value: ev?.zoom ?? 1 }),
@@ -64,6 +74,8 @@
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.retention', f.retention, 'f-ret')),
         h('div', {}, ...field('events.lang', f.lang, 'f-lang'))),
+      h('label', {}, t('events.theme')), f.theme,
+      h('p', { class: 'muted' }, t('events.theme_hint')),
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.torch', f.torch, 'f-torch')),
         h('div', {}, ...field('events.zoom', f.zoom, 'f-zoom'))),
@@ -92,7 +104,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

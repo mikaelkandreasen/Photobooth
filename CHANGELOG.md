@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.6.0
+
+- Booth themes per event (in addition to the event logo): Football, Handball, Gymnastics, Trampoline gym, Floorball, Christmas, Easter, Midsummer, Copper wedding (12½), Wedding, Silver wedding (25), Birthday, Baptism, New Year's Eve, Halloween, Graduation party, Confirmation, Fastelavn.
+- Each theme has traditional colours and small graphics; the big occasions (Christmas, Easter, weddings, birthday, baptism, New Year, Halloween, graduation) also get garlands/bunting, corner ornaments, falling snow/confetti and, for the anniversaries, a "12½" / "25" medallion.
+- The theme also styles the booth gallery and the public QR page. No external files: all graphics are inline SVG.
+- Migration v7 (automatic backup `photobooth.db.bak-v6`).
+
 ## 0.5.0
 
 - Event settings: phone light (off / flash during photo / always on), zoom, opening hours; changes reach the phone live.
