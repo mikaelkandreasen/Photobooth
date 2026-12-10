@@ -21,6 +21,7 @@
   const { t } = PB;
   const galBtn = document.getElementById('gal');
   Themes.apply(event.theme, { top: '4.4rem' });
+  document.getElementById('adm').href = `/login?next=%2Fadmin&back=${encodeURIComponent(`/booth/${eventId}`)}`; // lets a mistaken tap return to the booth
   galBtn.href = `/booth/${eventId}/gallery`;
   galBtn.hidden = !event.boothGallery;
   document.getElementById('logo').src = event.logoUrl || '/brand/SAEM_logo_reverse.svg';

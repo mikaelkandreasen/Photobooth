@@ -16,14 +16,33 @@ services:
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?Set ADMIN_PASSWORD}
       SESSION_SECRET: ${SESSION_SECRET:-}
       PUBLIC_URL: ${PUBLIC_URL:-https://photobooth.saem.dk}
-      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      RETENTION_DAYS: ${RETENTION_DAYS:-100}
       DEFAULT_LANG: ${DEFAULT_LANG:-en}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
       MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Photobooth}
       TZ: ${TZ:-Europe/Copenhagen}
+      # Jottacloud backup (needs the rclone service below; leave RCLONE_URL empty to switch the backup off)
+      RCLONE_URL: ${RCLONE_URL:-http://rclone:5572}
+      RCLONE_RC_PASS: ${RCLONE_RC_PASS:-change-me-backup}
+      RCLONE_REMOTE: ${RCLONE_REMOTE:-jotta:Photobooth}
+      BACKUP_TIME: ${BACKUP_TIME:-07:50}
+      BACKUP_ALERT_EMAIL: ${BACKUP_ALERT_EMAIL:-}
     volumes:
       - photobooth-data:/data
 
+  # Copies /data/backup (originals, one folder per event) to Jottacloud. Not published on any port.
+  rclone:
+    image: rclone/rclone:latest
+    container_name: photobooth-rclone
+    restart: unless-stopped
+    command: ["rcd", "--rc-addr=:5572", "--rc-user=photobooth", "--rc-pass=${RCLONE_RC_PASS:-change-me-backup}"]
+    environment:
+      TZ: ${TZ:-Europe/Copenhagen}
+    volumes:
+      - photobooth-data:/data:ro
+      - rclone-config:/config/rclone
+
 volumes:
   photobooth-data:
+  rclone-config:

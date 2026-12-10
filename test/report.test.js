@@ -54,7 +54,7 @@ test('report counts sessions, photos, emails and sessions without email', async 
   assert.deepEqual([anna.mailsSent, anna.sessions, anna.photos], [3, 2, 3]); // two sessions, 3 photos, 3 mails
   assert.equal(r.photos.length, 8);
   assert.ok(r.photos.every((p) => p.at > 0));
-  assert.equal(r.window.firstExpiry, r.window.from + 30 * 86400000);
+  assert.equal(r.window.firstExpiry, r.window.from + 100 * 86400000);
 });
 
 test('report is admin only and exports csv without formula injection', async () => {
@@ -78,7 +78,7 @@ test('report is admin only and exports csv without formula injection', async () 
 });
 
 test('after the retention period the report no longer contains emails or photos', async () => {
-  app.db.prepare('UPDATE sessions SET created_at = ?').run(Date.now() - 31 * 86400000);
+  app.db.prepare('UPDATE sessions SET created_at = ?').run(Date.now() - 101 * 86400000);
   app.purge();
   const r = (await get(`/api/events/${eventId}/report`)).json;
   assert.equal(r.summary.sessions, 0);

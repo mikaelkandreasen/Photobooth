@@ -48,6 +48,31 @@
       line(dns.dmarc.found, dns.dmarc.found ? t('about.dns_dmarc_ok') : t('about.dns_dmarc_missing')),
       h('p', { class: 'muted' }, t('about.dns_note'))] : h('p', { class: 'muted' }, t('about.dns_none')));
 
+  // ---- Jottacloud backup
+  const bk = h('div', { class: 'card' });
+  async function renderBackup() {
+    const st = await api('/api/backup/status').catch(() => null);
+    if (!st) { bk.replaceChildren(); return; }
+    const when = (ms) => new Date(ms).toLocaleString(PB.getLang() === 'da' ? 'da-DK' : 'en-GB');
+    const nodes = [];
+    if (!st.configured) nodes.push(h('p', { class: 'error' }, '✗ ' + t('backup.off')), h('p', { class: 'muted' }, t('backup.off_hint')));
+    else {
+      nodes.push(h('p', { class: 'ok' }, '✓ ' + t('backup.on', { remote: st.remote, time: st.time })));
+      if (st.running) nodes.push(h('p', {}, t('backup.running')));
+      else if (st.last) {
+        nodes.push(h('p', { class: st.last.ok ? 'ok' : 'error' }, (st.last.ok ? '✓ ' : '✗ ') + (st.last.ok ? t('backup.last_ok', { time: when(st.last.at), n: st.last.files }) : t('backup.last_fail', { time: when(st.last.at), error: st.last.error }))));
+        for (const e of st.last.events || []) nodes.push(h('p', { class: 'muted' }, t('backup.event_line', { name: e.name, fresh: e.newPhotos, total: e.total })));
+      } else nodes.push(h('p', { class: 'muted' }, t('backup.never')));
+      nodes.push(h('p', {}, h('button', { type: 'button', disabled: st.running, onclick: async () => {
+        try { await api('/api/backup/run', { method: 'POST', body: {} }); } catch (ex) { alert(errorText(ex)); }
+        await renderBackup();
+      } }, t('backup.run'))), h('p', { class: 'muted' }, t('backup.note')));
+    }
+    bk.replaceChildren(...nodes);
+    if (st.running) setTimeout(renderBackup, 3000);
+  }
+  await renderBackup();
+
   // ---- two-factor login (authenticator app)
   const tf = h('div', { class: 'card' });
   async function renderTwofa() {
@@ -95,6 +120,7 @@
     h('div', { class: 'card' },
       h('p', {}, h('strong', {}, `${t('about.version')}: `), `v${v.version}`),
       h('p', {}, h('strong', {}, `${t('about.build')}: `), v.build)),
+    h('h2', {}, t('backup.title')), bk,
     h('h2', {}, t('twofa.title')), tf,
     h('h2', {}, t('about.mail')),
     h('div', { class: 'card' },

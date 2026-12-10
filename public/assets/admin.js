@@ -5,7 +5,7 @@
   await PB.initI18n();
   await PB.renderHeader();
   const main = document.getElementById('main');
-  let defaults = { retentionDays: 30, lang: 'en' };
+  let defaults = { retentionDays: 100, lang: 'en' };
 
   function field(labelKey, input, id) {
     return [h('label', { for: id }, t(labelKey)), input];
@@ -37,6 +37,8 @@
             h('span', { class: 'n' }, t(`theme.${id}`)));
         }));
       })(),
+      owner: h('input', { id: 'f-owner', type: 'email', maxlength: 254, autocomplete: 'off', value: ev?.ownerEmail || '' }),
+      bk: h('input', { id: 'f-bk', type: 'checkbox', checked: ev ? ev.backup : true }),
       qr: h('input', { id: 'f-qr', type: 'checkbox', checked: ev ? ev.qrShare : false }),
       torch: h('select', { id: 'f-torch' }, ['off', 'shot', 'on'].map((m) => h('option', { value: m, selected: (ev?.torchMode || 'off') === m }, t(`events.torch_${m}`)))),
       zoom: h('input', { id: 'f-zoom', type: 'number', min: 1, max: 10, step: 0.1, value: ev?.zoom ?? 1 }),
@@ -74,6 +76,9 @@
       h('div', { class: 'grid2' },
         h('div', {}, ...field('events.retention', f.retention, 'f-ret')),
         h('div', {}, ...field('events.lang', f.lang, 'f-lang'))),
+      ...field('events.owner', f.owner, 'f-owner'),
+      h('p', { class: 'muted' }, t('events.owner_hint')),
+      h('label', { class: 'check', for: 'f-bk' }, f.bk, h('span', {}, t('events.backup'))),
       h('label', {}, t('events.theme')), f.theme,
       h('p', { class: 'muted' }, t('events.theme_hint')),
       h('div', { class: 'grid2' },
@@ -104,7 +109,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

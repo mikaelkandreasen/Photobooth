@@ -4,6 +4,14 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.8.0
+
+- Nightly Jottacloud backup (07:50): the ORIGINAL photos are mirrored through an rclone sidecar, one folder per event. The mirror follows deletions, so expired or privacy-deleted photos also leave Jottacloud. About page shows status and has "Run backup now".
+- Event owner email per event: mail after each backup with new photos (new + total count), and a warning 10 days and 1 day before the photos are deleted. Optional `BACKUP_ALERT_EMAIL` gets failure mails.
+- Default retention is now 100 days (events still on the old 30-day default are moved to 100 by the migration).
+- Booth: the Admin button now has a "Back to the booth" link on the login page; "Start over" is renamed "Take pictures" / "Tag billeder".
+- Migration v9 (automatic backup `photobooth.db.bak-v8`). compose.yaml gains the `rclone` service.
+
 ## 0.7.0
 
 - Two-factor sign-in for the admin with an authenticator app (TOTP: Microsoft/Google Authenticator, Authy, 1Password ...). Set up on the About page with a QR code; 8 one-time recovery codes; each code works once; turning it off needs password + code. Audit log entries for every step. `RESET_2FA=1` in the environment switches it off at start-up (lost phone, no recovery codes).

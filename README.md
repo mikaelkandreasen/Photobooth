@@ -37,7 +37,7 @@ onto them.**
 5. Guests can enter their email address (with a consent checkbox) to get the photos through Brevo.
 
 Photos, email addresses and sessions are **deleted automatically after the retention period**
-(default 30 days, set per event). The audit log keeps no email addresses.
+(default 100 days, set per event). The audit log keeps no email addresses.
 
 ## Deploy (Dockhand, from Git)
 
@@ -77,7 +77,7 @@ and on the **About** page together with the change log, and at `/api/version`.
 | `ADMIN_PASSWORD` | (required) | Admin login |
 | `SESSION_SECRET` | random per start | Signs the admin cookie; set it to stay logged in across restarts |
 | `PUBLIC_URL` | | Public base URL, used for links in emails and origin checks |
-| `RETENTION_DAYS` | 30 | Default retention for new events |
+| `RETENTION_DAYS` | 100 | Default retention for new events |
 | `DEFAULT_LANG` | en | Default language of new events (`en`/`da`) |
 | `BREVO_API_KEY`, `MAIL_FROM_EMAIL`, `MAIL_FROM_NAME` | | Brevo transactional email. Without them nothing is sent |
 | `MAIL_MAX_ATTACH_BYTES` | 3000000 | Above this the mail contains links instead of attachments |
@@ -109,7 +109,7 @@ goes black; reopening the page reconnects by itself. Another phone cannot take o
 failed, every email address that received photos (mails, sessions, photos, first/last sent), when photos were
 taken and per hour. Use the CSV buttons to take the lists into Excel. Email addresses are personal data: the
 report is admin only, every view/export is in the audit log, and everything is deleted automatically after the
-event's retention period (default 30 days), so download what you need before then.
+event's retention period (default 100 days), so download what you need before then.
 
 ## Booth mode, gallery and touch
 
@@ -190,3 +190,20 @@ About > Two-factor sign-in > Set up: scan the QR code with an authenticator app,
 - The phone's clock must be right (automatic time). Each code works once.
 - Lost phone: use a recovery code, or start the container once with `RESET_2FA=1`, sign in with the password, set it up again, then remove the variable.
 - The secret is stored in the database (so also in database backups); keep backups private.
+
+## Jottacloud backup
+
+Every morning at 07:50 (`BACKUP_TIME`, container time) the original photos are mirrored to Jottacloud, one folder per event (`2026-12-12 Event name/`). Only originals; web copies are not backed up. The mirror matches what exists in the app: photos deleted here (after the retention period, or through the Privacy page) are removed from Jottacloud on the next run.
+
+Mails (to the "Event owner email" set on the event, sent through Brevo):
+- after a backup that contained new photos: the number of new photos and the total;
+- 10 days and 1 day before the event's newest photo reaches the retention limit (100 days by default). New photos push the date back and re-arm the warnings.
+- If `BACKUP_ALERT_EMAIL` is set, that address gets a mail when a nightly backup fails.
+
+One-time setup:
+1. Deploy the stack (it now contains the `rclone` service next to `photobooth`; keep `RCLONE_RC_PASS` secret and change it).
+2. In Jottacloud's web interface create a *personal login token* (Settings > Security).
+3. Configure the remote inside the rclone container: `docker exec -it photobooth-rclone rclone config` > `n` (new remote) > name `jotta` > type `jottacloud` > paste the token and answer the other questions with the defaults. Then `docker restart photobooth-rclone`.
+4. About > Jottacloud backup > "Run backup now" to test. The folder is `jotta:Photobooth` unless you set `RCLONE_REMOTE`.
+
+Leave `RCLONE_URL` empty to turn the whole backup off. Jottacloud then holds guests' photos too: keep it in mind in your privacy notice.

@@ -107,6 +107,19 @@ const MIGRATIONS = [
     // key/value settings (two-factor login for the admin)
     sql: `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
   },
+  {
+    version: 9,
+    // owner mails + Jottacloud mirror; retention default is now 100 days (events still on the old default move along)
+    sql: `
+      ALTER TABLE events ADD COLUMN owner_email TEXT NOT NULL DEFAULT '';
+      ALTER TABLE events ADD COLUMN backup INTEGER NOT NULL DEFAULT 1;
+      ALTER TABLE events ADD COLUMN backup_dir TEXT;
+      ALTER TABLE events ADD COLUMN warn10_for INTEGER;
+      ALTER TABLE events ADD COLUMN warn1_for INTEGER;
+      ALTER TABLE photos ADD COLUMN backed_up_at INTEGER;
+      UPDATE events SET retention_days = 100 WHERE retention_days = 30;
+    `,
+  },
 ];
 
 function migrate(db, file) {

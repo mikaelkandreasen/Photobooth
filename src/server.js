@@ -16,6 +16,7 @@ const { buildMail, sendMail } = require('./mail');
 const { purgeExpired, deleteSession, deleteEvent } = require('./retention');
 const U = require('./util');
 const totp = require('./totp');
+const backup = require('./backup');
 const Themes = require('../public/assets/themes.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -93,6 +94,7 @@ function createApp(overrides = {}) {
     torchMode: e.torch_mode || 'off', zoom: e.zoom || 1,
     startsAt: e.starts_at || null, endsAt: e.ends_at || null, qrShare: !!e.qr_share,
     theme: Themes.ids.includes(e.theme) ? e.theme : 'default',
+    ownerEmail: e.owner_email || '', backup: e.backup === undefined ? true : !!e.backup,
   });
 
   const window = (v) => {
@@ -110,6 +112,8 @@ function createApp(overrides = {}) {
       return n;
     };
     if (window(b.startsAt) && window(b.endsAt) && window(b.endsAt) <= window(b.startsAt)) throw U.httpError(400, 'invalid_time');
+    const ownerEmail = String(b.ownerEmail ?? '').trim();
+    if (ownerEmail && (ownerEmail.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail))) throw U.httpError(400, 'invalid_owner_email');
     const lang = b.lang === 'da' ? 'da' : 'en';
     const subject = String(b.emailSubject ?? '').slice(0, 200);
     const body = String(b.emailBody ?? '').slice(0, 2000);
@@ -124,6 +128,7 @@ function createApp(overrides = {}) {
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
       qrShare: b.qrShare ? 1 : 0,
+      ownerEmail, backup: b.backup === undefined ? 1 : (b.backup ? 1 : 0),
       theme: b.theme === undefined || b.theme === null ? 'default' : (Themes.ids.includes(b.theme) ? b.theme : (() => { throw U.httpError(400, 'invalid_theme'); })()),
     };
   }
@@ -410,8 +415,8 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -425,8 +430,8 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, params.id,
     );
     for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
@@ -720,6 +725,18 @@ function createApp(overrides = {}) {
   });
 
   // --- admin: are SPF / DKIM / DMARC set up for the sender domain? (informational)
+  // --- Jottacloud backup (nightly, see src/backup.js)
+  route('GET', '/api/backup/status', ADMIN, ({ res }) => {
+    let last = null; try { last = JSON.parse(backup.getSetting(db, 'backup_last') || 'null'); } catch { /* ignore */ }
+    U.sendJson(res, 200, { configured: !!cfg.rcloneUrl, remote: cfg.rcloneRemote, time: cfg.backupTime, running: backup.isRunning(), last });
+  });
+  route('POST', '/api/backup/run', ADMIN, ({ res, ip }) => {
+    if (!cfg.rcloneUrl) throw U.httpError(409, 'backup_not_configured');
+    if (backup.isRunning()) throw U.httpError(409, 'backup_running');
+    audit(db, 'admin', ip, 'backup_started_manually');
+    backup.runBackup({ db, cfg }).catch((err) => console.error('[backup]', err));
+    U.sendJson(res, 202, { started: true });
+  });
   route('GET', '/api/mail/dns', ADMIN, async ({ res }) => {
     const domain = String(cfg.mailFromEmail || '').split('@')[1] || '';
     if (!domain) return U.sendJson(res, 200, { domain: null });
@@ -913,14 +930,17 @@ function createApp(overrides = {}) {
   }, 60 * 60 * 1000);
   purgeTimer.unref();
 
+  let stopScheduler = () => {};
   return {
     cfg, db, server, hub, purge,
     listen(port = cfg.port) {
       purge();
+      stopScheduler = backup.startScheduler({ db, cfg });
       return new Promise((resolve) => server.listen(port, () => resolve(server.address().port)));
     },
     close() {
       clearInterval(purgeTimer);
+      stopScheduler();
       hub.shutdown();
       return new Promise((resolve) => {
         server.close(() => { db.close(); resolve(); });

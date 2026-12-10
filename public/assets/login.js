@@ -8,6 +8,8 @@
   const err = document.getElementById('err');
   const err2 = document.getElementById('err2');
   let ticket = null;
+  const back = new URLSearchParams(location.search).get('back') || '';
+  if (/^\/booth\/[A-Za-z0-9-]+$/.test(back)) { const a = document.getElementById('back'); a.href = back; a.hidden = false; }
   const done = () => {
     const next = new URLSearchParams(location.search).get('next') || '/admin';
     location.href = next.startsWith('/') && !next.startsWith('//') ? next : '/admin';
