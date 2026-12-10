@@ -12,7 +12,7 @@
     let data;
     try { data = await api('/api/archive'); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
     main.replaceChildren(
-      h('h1', {}, t('archive.title')),
+      h('div', { class: 'row between' }, h('h1', {}, t('archive.title')), h('a', { class: 'btn', href: '/admin' }, '← ' + t('archive.back'))),
       h('p', { class: 'muted' }, t('archive.intro')),
       data.events.length
         ? h('div', { class: 'card' }, h('table', {},

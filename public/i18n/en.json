@@ -322,5 +322,6 @@
   "about.sections": "Sections",
   "about.latest": "Latest version",
   "about.description": "Photobooth is SAEM's self-hosted photo booth. An Android phone is the full-resolution camera and any browser is the booth screen. Photos are kept for the retention period, can be mailed to guests or fetched with a QR code, and the originals are mirrored to Jottacloud every morning.",
-  "booth.pair.scan": "Or scan this with the phone's camera"
+  "booth.pair.scan": "Or scan this with the phone's camera",
+  "archive.back": "Back to live events"
 }

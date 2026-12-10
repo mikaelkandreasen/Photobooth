@@ -322,5 +322,6 @@
   "about.sections": "Sektioner",
   "about.latest": "Seneste version",
   "about.description": "Photobooth er SAEM's selvhostede photobooth. En Android-telefon er kameraet i fuld opløsning, og en hvilken som helst browser er boothens skærm. Billeder gemmes i opbevaringsperioden, kan sendes til gæster eller hentes med en QR-kode, og originalerne spejles til Jottacloud hver morgen.",
-  "booth.pair.scan": "Eller scan med telefonens kamera"
+  "booth.pair.scan": "Eller scan med telefonens kamera",
+  "archive.back": "Tilbage til live events"
 }
