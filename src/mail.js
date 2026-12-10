@@ -28,7 +28,7 @@ function buildMail({ event, lang, retentionDays, links, logoUrl }) {
   const textParts = [body];
   const htmlParts = [];
   if (logoUrl) {
-    htmlParts.push(`<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(event.name)}" style="max-height:64px;max-width:240px"></p>`);
+    htmlParts.push(`<p><img src="${escapeHtml(logoUrl)}" alt="${escapeHtml(event.name)}" style="max-height:256px;max-width:100%"></p>`);
   }
   htmlParts.push(`<p>${escapeHtml(body).replace(/\n/g, '<br>')}</p>`);
   if (links && links.length) {

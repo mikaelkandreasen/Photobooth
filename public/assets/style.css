@@ -83,7 +83,7 @@ dialog::backdrop { background: rgba(11,31,58,.6); }
 .logo-edit img { max-height: 56px; max-width: 160px; display: block; }
 .logo-edit .none { color: var(--stone); opacity: .7; font-size: .9rem; }
 .logo-edit button { background: transparent; color: var(--stone); border-color: var(--navy-line); }
-.event-logo { max-height: 44px; max-width: 180px; vertical-align: middle; margin-right: .75rem; background: var(--navy); padding: 4px 8px; border-radius: var(--radius); }
+.event-logo { max-height: 88px; max-width: 360px; vertical-align: middle; margin-right: .75rem; background: var(--navy); padding: 4px 8px; border-radius: var(--radius); }
 
 /* login */
 body.login { background: var(--navy); min-height: 100vh; }
@@ -103,11 +103,13 @@ body.login { background: var(--navy); min-height: 100vh; }
 body.booth, body.share { --b-bg: var(--navy); --b-bg2: var(--navy); --b-text: var(--stone); --b-accent: var(--gold); --b-on: var(--navy); --b-panel: rgba(11,31,58,.7); --b-line: var(--navy-line); --b-muted: #aab4c4; --b-soft: #d5dae3; --b-field: var(--stone); --b-err: #ff9c94; --b-shadow: rgba(0,0,0,.9); }
 body.booth, body.share { background: var(--b-bg); background-image: linear-gradient(160deg, var(--b-bg), var(--b-bg2)); background-attachment: fixed; color: var(--b-text); }
 body.booth { height: 100vh; overflow: hidden; }
-.booth .stage { z-index: 1; position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; padding: 5.5rem 1.5rem 1.5rem; overflow-y: auto; }
+.booth .stage { z-index: 1; position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-start; text-align: center; padding: calc(var(--logoh) + 3rem) 1.5rem 1.5rem; overflow-y: auto; }
 .booth .stage > :first-child { margin-top: auto; }
 .booth .stage > :last-child { margin-bottom: auto; }
 .booth .topbar { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between; align-items: center; padding: .9rem 1.25rem; z-index: 5; }
-.booth .topbar img.brandlogo { height: 44px; max-width: 200px; width: auto; display: block; }
+.booth { --logoh: 44px; }
+body.biglogo { --logoh: clamp(88px, 12vh, 176px); } /* an event logo is shown up to four times larger */
+.booth .topbar img.brandlogo { height: var(--logoh); max-width: 40vw; object-fit: contain; width: auto; display: block; }
 .booth .pill { padding: .25rem .8rem; border: 1px solid var(--b-line); color: var(--b-text); font-size: .85rem; letter-spacing: .04em; border-radius: 999px; background: var(--b-panel); }
 .booth .pill.on { background: var(--b-accent); border-color: var(--b-accent); color: var(--b-on); }
 .booth button, .booth .btn { background: var(--b-panel); color: var(--b-text); border-color: var(--b-line); }
@@ -176,7 +178,7 @@ header.top nav a { padding: .5rem .25rem; display: inline-block; }
 
 /* booth gallery */
 body.gallerypage { overflow: auto; height: auto; min-height: 100vh; }
-.gstage { padding: 5.5rem 1.25rem 2rem; max-width: 1200px; margin: 0 auto; text-align: center; position: relative; z-index: 1; }
+.gstage { padding: calc(var(--logoh) + 3rem) 1.25rem 2rem; max-width: 1200px; margin: 0 auto; text-align: center; position: relative; z-index: 1; }
 .ggrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: .6rem; }
 .booth button.gthumb { padding: 0; min-height: 0; border: 0; background: transparent; display: block; }
 .gthumb img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius); display: block; background: var(--slate); }
@@ -199,7 +201,7 @@ body.gallerypage { overflow: auto; height: auto; min-height: 100vh; }
   .camera #state { font-size: 1.2rem; }
   .camera .hud.bottom .muted:last-child { display: none; }
   .camera .thumb { width: 48px; height: 48px; }
-  .booth .stage { padding-top: 4.5rem; }
+  .booth .stage { padding-top: calc(var(--logoh) + 2rem); }
   .booth .results img { max-height: 40vh; }
 }
 body.camera { height: 100vh; height: 100dvh; }
@@ -247,7 +249,7 @@ main h2 { margin-top: 1.75rem; }
 button.small { min-height: 0; padding: .1rem .6rem; font-size: .8rem; margin-left: .5rem; }
 body.share { min-height: 100vh; }
 .sharewrap { max-width: 900px; margin: 0 auto; padding: 2rem 1.25rem 3rem; text-align: center; }
-.sharewrap img.logo { max-height: 70px; max-width: 260px; width: auto; }
+.sharewrap img.logo { max-height: 280px; max-width: 100%; width: auto; }
 .sharewrap h1 { font-family: var(--font-display); color: var(--b-text); font-size: 2.4rem; margin-top: 1rem; }
 .sharewrap .muted { color: var(--b-muted); }
 .sharegrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 1.25rem; margin: 1.5rem 0; }
@@ -306,7 +308,7 @@ main.wide td code { white-space: pre-wrap; word-break: break-all; }
 
 /* gallery on top of the booth page (keeps fullscreen); the top bar and the shoot button stay above it */
 .galleryov { position: fixed; inset: 0; z-index: 4; overflow: auto; background: var(--b-bg); background-image: linear-gradient(160deg, var(--b-bg), var(--b-bg2)); }
-.galleryov .gstage { padding-top: 5.5rem; }
+.galleryov .gstage { padding-top: calc(var(--logoh) + 3rem); }
 body.isfs #adm { display: none; }
 
 /* pause screen */
@@ -319,7 +321,8 @@ body.isfs #adm { display: none; }
 .sv-img { width: 100%; height: 100%; object-fit: contain; border-radius: var(--radius); box-shadow: 0 10px 50px rgba(0,0,0,.6); transition: opacity .6s ease, transform .3s ease; }
 .sv-img.r90 { transform: rotate(90deg); } .sv-img.r180 { transform: rotate(180deg); } .sv-img.r270 { transform: rotate(270deg); }
 .sv-img.r90, .sv-img.r270 { width: calc(100vh - clamp(5rem, 18vmin, 9rem) - 4.5rem); height: calc(100vw - 11rem); flex: none; }
-.sv-logo { max-width: min(60vw, 420px); max-height: 30vh; opacity: .85; }
+.sv-logo { max-width: min(80vw, 840px); max-height: 45vh; opacity: .9; }
+.sv-corner { position: absolute; top: max(1rem, env(safe-area-inset-top)); left: 1.25rem; z-index: 2; height: clamp(60px, 14vh, 176px); max-width: 26vw; object-fit: contain; pointer-events: none; filter: drop-shadow(0 2px 10px rgba(0,0,0,.6)); }
 .saver button { position: absolute; background: rgba(11,31,58,.75); color: var(--stone, #f5f1e8); border: 1px solid var(--navy-line, #2a3d5c); border-radius: 50%; padding: 0; cursor: pointer; z-index: 3; }
 .sv-nav { top: 50%; transform: translateY(-50%); width: 64px; height: 64px; min-height: 64px; font-size: 2.4rem; line-height: 1; }
 .sv-nav.prev { left: 1rem; } .sv-nav.next { right: 1rem; }

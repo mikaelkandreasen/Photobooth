@@ -101,6 +101,7 @@ function createApp(overrides = {}) {
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
     boothGallery: !!e.booth_gallery,
     saver: saverTimes(),
+    displayFeed: !!e.display_token,
     pressCount: e.press_count || 0,
     torchMode: e.torch_mode || 'off', zoom: e.zoom || 1,
     startsAt: e.starts_at || null, endsAt: e.ends_at || null, qrShare: !!e.qr_share,
@@ -131,7 +132,7 @@ function createApp(overrides = {}) {
     return {
       name,
       shots: num(b.shots ?? 1, 1, 4, 'invalid_shots'),
-      countdown: num(b.countdown ?? 3, 0, 10, 'invalid_countdown'),
+      countdown: num(b.countdown ?? 3, 0, 30, 'invalid_countdown'),
       retention: num(b.retentionDays ?? cfg.retentionDays, 1, 365, 'invalid_retention'),
       lang, subject, body,
       boothGallery: b.boothGallery === undefined ? 1 : (b.boothGallery ? 1 : 0),
@@ -324,6 +325,49 @@ function createApp(overrides = {}) {
     run('UPDATE events SET logo_file = NULL WHERE id = ?', params.id);
     audit(db, 'admin', ip, 'event_logo_removed', { id: params.id });
     U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
+  });
+
+  // --- display feed: a read-only list of an event's web-sized photos behind a secret per event, for a TV or for PartyHub's display
+  // page. No originals, no emails, no names. The admin makes or revokes the secret per event.
+  const feedLimiter = limiterFor(240, 60 * 1000);
+  const TOKEN_RE = /^[0-9a-f]{36}$/;
+  const eventByFeed = (ip, token) => {
+    if (feedLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    feedLimiter.record(ip);
+    const e = TOKEN_RE.test(String(token)) ? row('SELECT * FROM events WHERE display_token = ?', token) : null;
+    if (!e) throw U.httpError(404, 'not_found');
+    return e;
+  };
+  route('GET', '/api/events/:id/display', ADMIN, ({ res, params }) => {
+    const e = row('SELECT display_token FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    U.sendJson(res, 200, { path: e.display_token ? `/api/display/${e.display_token}` : null });
+  });
+  route('POST', '/api/events/:id/display', ADMIN, ({ res, params, ip }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    const token = crypto.randomBytes(18).toString('hex');
+    run('UPDATE events SET display_token = ? WHERE id = ?', token, params.id);
+    audit(db, 'admin', ip, 'display_feed_enabled', { id: params.id });
+    U.sendJson(res, 200, { path: `/api/display/${token}` });
+  });
+  route('DELETE', '/api/events/:id/display', ADMIN, ({ res, params, ip }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    run('UPDATE events SET display_token = NULL WHERE id = ?', params.id);
+    audit(db, 'admin', ip, 'display_feed_disabled', { id: params.id });
+    U.sendJson(res, 200, { path: null });
+  });
+  route('GET', '/api/display/:token/photos', PUBLIC, ({ res, params, query, ip }) => {
+    const e = eventByFeed(ip, params.token);
+    const limit = Math.min(Math.max(Number(query.get('limit')) || 40, 1), 100);
+    const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL ORDER BY s.created_at DESC, p.idx LIMIT ?', e.id, limit)
+      .map((p) => ({ id: p.id, createdAt: p.created_at }));
+    U.sendJson(res, 200, { event: { name: e.name }, photos });
+  });
+  route('GET', '/api/display/:token/photo/:id', PUBLIC, ({ res, params, ip }) => {
+    const e = eventByFeed(ip, params.token);
+    const p = row('SELECT web_path FROM photos WHERE id = ? AND event_id = ? AND web_path IS NOT NULL', params.id, e.id);
+    if (!p) throw U.httpError(404, 'not_found');
+    sendFile(res, photoAbs(p.web_path));
   });
 
   // --- health / version
@@ -550,6 +594,14 @@ function createApp(overrides = {}) {
     if (a.logo_file) { try { fs.unlinkSync(path.join(cfg.dataDir, 'logos', path.basename(a.logo_file))); } catch { /* already gone */ } }
     audit(db, 'admin', ip, 'archive_entry_removed', { id: a.id, name: a.name });
     U.sendJson(res, 200, { ok: true });
+  });
+
+  route('POST', '/api/events/:id/reset-counter', ADMIN, ({ res, params, ip }) => {
+    const e = row('SELECT id, press_count FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    run('UPDATE events SET press_count = 0 WHERE id = ?', params.id);
+    audit(db, 'admin', ip, 'counter_reset', { id: e.id, was: e.press_count || 0 });
+    U.sendJson(res, 200, { pressCount: 0 });
   });
 
   // --- gallery (admin)

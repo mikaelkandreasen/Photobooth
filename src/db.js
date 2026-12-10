@@ -151,6 +151,12 @@ const MIGRATIONS = [
     );
     CREATE INDEX admin_logins_started ON admin_logins (started_at);`,
   },
+  {
+    version: 12,
+    // a secret per event for the read-only display feed (used by PartyHub's display page); NULL = feed off
+    sql: `ALTER TABLE events ADD COLUMN display_token TEXT;
+    CREATE UNIQUE INDEX events_display_token ON events (display_token) WHERE display_token IS NOT NULL;`,
+  },
 ];
 
 function migrate(db, file) {

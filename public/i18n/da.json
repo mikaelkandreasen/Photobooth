@@ -384,5 +384,17 @@
   "dbbackup.last_ok": "Seneste kopi {time}: {file}. {n} kopier i Jottacloud.",
   "dbbackup.last_fail": "Seneste forsøg {time} fejlede: {error}",
   "dbbackup.never": "Der er endnu ikke lavet en databasekopi. Den første laves ved næste daglige kørsel.",
-  "dbbackup.run": "Kopiér databasen nu"
+  "dbbackup.run": "Kopiér databasen nu",
+  "events.feed": "Display-feed (til PartyHub eller en tv-skærm)",
+  "events.feed_hint": "En hemmelig adresse der kun viser eventets billeder i websize (ingen originaler, ingen mails). Alle med adressen kan se billederne, så del den kun med dit eget display. Et nyt link lukker det gamle.",
+  "events.feed_on": "Lav feed-adresse",
+  "events.feed_renew": "Lav nyt link",
+  "events.feed_off": "Slå feed fra",
+  "events.feed_made": "Feed-adressen er klar. Kopiér den til PartyHub (Display).",
+  "events.feed_closed": "Feedet er slået fra.",
+  "events.counter": "Tæller for fotosessioner",
+  "events.counter_now": "Booth-skærmen viser {n} fotosessioner.",
+  "events.counter_reset": "Nulstil tæller",
+  "events.counter_confirm": "Sæt tælleren for fotosessioner tilbage til 0? Billeder og sessioner slettes ikke.",
+  "events.counter_done": "Tælleren står nu på 0."
 }

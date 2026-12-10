@@ -4,6 +4,14 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.15.0
+
+- **Display feed** (from the supplied patch, originally "0.12.0"): each event can have a secret, read-only feed of its web-sized photos (`/api/display/<secret>/photos` and `/photo/<id>`), made, renewed or turned off under *Edit event > Display feed*. Used by PartyHub's display page to show the photobooth pictures on a TV. No originals, emails or names are exposed; a new secret closes the old one. Migration 12 adds the column.
+- Countdown: the booth now uses the event's current countdown and number of photos each time a session starts, so a change in the admin works without reloading the booth screen. The countdown can be set to 0-30 seconds (was 0-10).
+- *Edit event > Photo session counter*: shows the count and has a "Reset counter" button (photos and sessions are kept; the reset is logged).
+- Event logo is up to four times larger: booth top bar and gallery (up to 176 px high, the screen layout makes room), share page, emails, and 2x in the admin event list.
+- The event logo is shown on the pause screen (in the corner next to the photos, large in the middle when the gallery is off).
+
 ## 0.14.0
 
 - Weekly database backup to Jottacloud: a consistent gzipped copy of the database (`photobooth-YYYY-MM-DD.sqlite.gz`) is uploaded to its own folder `jotta:Photobooth-db` (`RCLONE_DB_REMOTE`) with the daily 07:50 run once a week (first copy at the first run; a failed attempt is retried the next day). Only the newest 15 copies are kept (`DB_BACKUP_KEEP`); older ones are deleted, but only after the new copy is confirmed in Jottacloud. A failed copy mails `ADMIN_EMAIL`/`BACKUP_ALERT_EMAIL`. About > Jottacloud backup shows the status and has a "Copy the database now" button.

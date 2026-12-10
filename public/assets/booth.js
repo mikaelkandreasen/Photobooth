@@ -20,7 +20,8 @@
   await PB.initI18n(event.lang);
   const { t } = PB;
   const galBtn = document.getElementById('gal');
-  Themes.apply(event.theme, { top: '4.4rem' });
+  if (event.logoUrl) document.body.classList.add('biglogo');
+  Themes.apply(event.theme, { top: 'calc(var(--logoh) + 1.4rem)' });
   document.getElementById('adm').href = `/login?next=%2Fadmin&back=${encodeURIComponent(`/booth/${eventId}`)}`; // lets a mistaken tap return to the booth
   galBtn.href = `/booth/${eventId}/gallery`; // fallback; a normal click opens the in-page overlay instead
   galBtn.hidden = !event.boothGallery;
@@ -172,6 +173,7 @@
     const nav = (cls, label, txt, fn) => h('button', { type: 'button', class: cls, 'aria-label': label, onclick: stop(fn) }, txt);
     saver = h('div', { class: 'saver', onclick: exit },
       h('div', { class: 'sv-head' }, clock, date),
+      event.logoUrl && photos.length ? h('img', { class: 'sv-corner', src: event.logoUrl, alt: '' }) : '',
       photos.length ? frame : h('img', { class: 'sv-logo', src: event.logoUrl || '/brand/SAEM_logo_reverse.svg', alt: '' }),
       photos.length > 1 ? nav('sv-nav prev', t('booth.saver_prev'), '‹', () => show(cur - 1)) : '',
       photos.length > 1 ? nav('sv-nav next', t('booth.saver_next'), '›', () => show(cur + 1)) : '',
@@ -271,6 +273,9 @@
       session = s.sessionId;
       share = s.shareToken ? (s.shareUrl || `${location.origin}/s/${s.shareToken}`) : null;
       if (Number.isInteger(s.pressCount)) { presses = s.pressCount; updateCount(); }
+      // the settings of the event as they are right now, so a change in the admin works without reloading the booth
+      if (Number.isInteger(s.shots)) event.shots = s.shots;
+      if (Number.isInteger(s.countdown)) event.countdown = s.countdown;
       for (let i = 1; i <= event.shots; i++) {
         await countdown(event.countdown, i);
         setOverlay(h('div', { class: 'big' }, t('booth.smile')));

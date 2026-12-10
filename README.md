@@ -179,6 +179,13 @@ Authenticate the sender domain in Brevo (Senders, Domains & Dedicated IPs): add 
 - **QR sharing**: anyone with the link can see that session's photos until retention deletes them. Off by default.
 - **Privacy**: `/privacy` finds and deletes data for one email address.
 
+## Display feed (for PartyHub or a TV)
+Admin > edit an event > *Display feed* > **Make feed address**. The address (`https://<your photobooth>/api/display/<secret>`)
+lists that event's web-sized photos, newest first, and serves them one by one: `/photos?limit=40` and `/photo/<id>`.
+There are no originals, emails or names in the feed. Anyone with the address can see the photos, so use it only for
+your own display; **Make new link** closes the old address and **Turn feed off** closes it for good. PartyHub's
+Display tab takes this address to show the photos on its TV page.
+
 ## Themes
 
 Pick a theme per event in the event dialog. Themes are defined in `public/assets/themes.js` (colours, motifs, garlands); add a theme there plus a `theme.<id>` name in both `public/i18n/*.json` files. Animations stop automatically if the screen is set to "reduce motion".

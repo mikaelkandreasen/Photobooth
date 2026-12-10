@@ -384,5 +384,17 @@
   "dbbackup.last_ok": "Last copy {time}: {file}. {n} copies in Jottacloud.",
   "dbbackup.last_fail": "Last attempt {time} failed: {error}",
   "dbbackup.never": "No database copy has been made yet. The first one is made at the next daily run.",
-  "dbbackup.run": "Copy the database now"
+  "dbbackup.run": "Copy the database now",
+  "events.feed": "Display feed (for PartyHub or a TV screen)",
+  "events.feed_hint": "A secret address that only shows this event's web-sized photos (no originals, no emails). Anyone with the address can see the photos, so share it only with your own display. A new link closes the old one.",
+  "events.feed_on": "Make feed address",
+  "events.feed_renew": "Make new link",
+  "events.feed_off": "Turn feed off",
+  "events.feed_made": "The feed address is ready. Copy it to PartyHub (Display).",
+  "events.feed_closed": "The feed is turned off.",
+  "events.counter": "Photo session counter",
+  "events.counter_now": "The booth screen shows {n} photo sessions.",
+  "events.counter_reset": "Reset counter",
+  "events.counter_confirm": "Set the photo session counter back to 0? The photos and sessions are not deleted.",
+  "events.counter_done": "The counter is now 0."
 }

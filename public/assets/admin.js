@@ -15,12 +15,42 @@
   const toLocal = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const fromLocal = (v) => (v ? new Date(v).getTime() : null);
 
+  // the display feed: a secret address that PartyHub (or any screen) can read the event's photos from
+  function displayFeedBlock(ev) {
+    const out = h('p', {});
+    const state = h('code', { style: 'word-break:break-all' });
+    const msg = h('p', { class: 'muted' });
+    const on = h('button', { type: 'button' });
+    const off = h('button', { type: 'button', class: 'danger' }, t('events.feed_off'));
+    const show = (path) => {
+      state.textContent = path ? location.origin + path : '';
+      out.hidden = !path; off.hidden = !path;
+      on.textContent = t(path ? 'events.feed_renew' : 'events.feed_on');
+    };
+    out.append(state);
+    on.addEventListener('click', async () => { try { show((await api(`/api/events/${ev.id}/display`, { method: 'POST', body: {} })).path); msg.textContent = t('events.feed_made'); } catch (e) { msg.textContent = errorText(e); } });
+    off.addEventListener('click', async () => { try { show((await api(`/api/events/${ev.id}/display`, { method: 'DELETE' })).path); msg.textContent = t('events.feed_closed'); } catch (e) { msg.textContent = errorText(e); } });
+    api(`/api/events/${ev.id}/display`).then((r) => show(r.path)).catch(() => show(null));
+    return [h('label', {}, t('events.feed')), h('p', { class: 'muted' }, t('events.feed_hint')), out, h('div', { class: 'row' }, on, off), msg];
+  }
+
+  // the photo-session counter shown on the booth screen: it can be set back to 0 (the photos and sessions stay)
+  function counterBlock(ev) {
+    const now = h('p', { class: 'muted' }, t('events.counter_now', { n: ev.pressCount || 0 }));
+    const msg = h('span', { class: 'muted' });
+    const btn = h('button', { type: 'button', class: 'danger', onclick: async () => {
+      if (!confirm(t('events.counter_confirm'))) return;
+      try { await api(`/api/events/${ev.id}/reset-counter`, { method: 'POST', body: {} }); ev.pressCount = 0; now.textContent = t('events.counter_now', { n: 0 }); msg.textContent = ' ' + t('events.counter_done'); } catch (e) { msg.textContent = ' ' + errorText(e); }
+    } }, t('events.counter_reset'));
+    return [h('label', {}, t('events.counter')), now, h('p', {}, btn, msg)];
+  }
+
   function openDialog(ev) {
     const editing = !!ev;
     const f = {
       name: h('input', { id: 'f-name', maxlength: 100, required: true, value: ev?.name || '' }),
       shots: h('input', { id: 'f-shots', type: 'number', min: 1, max: 4, value: ev?.shots ?? 1 }),
-      countdown: h('input', { id: 'f-cd', type: 'number', min: 0, max: 10, value: ev?.countdown ?? 3 }),
+      countdown: h('input', { id: 'f-cd', type: 'number', min: 0, max: 30, value: ev?.countdown ?? 3 }),
       retention: h('input', { id: 'f-ret', type: 'number', min: 1, max: 365, value: ev?.retentionDays ?? defaults.retentionDays }),
       lang: h('select', { id: 'f-lang' },
         ['en', 'da'].map((l) => h('option', { value: l, selected: (ev?.lang || defaults.lang) === l }, l === 'da' ? 'Dansk' : 'English'))),
@@ -93,6 +123,8 @@
       h('p', { class: 'muted' }, t('events.qr_hint')),
       h('label', { class: 'check', for: 'f-gal' }, f.gal, h('span', {}, t('events.booth_gallery'))),
       h('p', { class: 'muted' }, t('events.booth_gallery_hint')),
+      ...(editing ? counterBlock(ev) : []),
+      ...(editing ? displayFeedBlock(ev) : []),
       h('label', {}, t('events.logo')),
       logoRow,
       h('p', { class: 'muted' }, t('events.logo_hint')),

@@ -18,7 +18,8 @@
   await PB.initI18n(data.event.lang);
   const { t } = PB;
   document.title = `${t('booth.gallery')} - ${data.event.name}`;
-  Themes.apply(data.event.theme, { top: '4.4rem' });
+  if (data.event.logoUrl) document.body.classList.add('biglogo');
+  Themes.apply(data.event.theme, { top: 'calc(var(--logoh) + 1.4rem)' });
   document.getElementById('logo').src = data.event.logoUrl || '/brand/SAEM_logo_reverse.svg';
   document.getElementById('status').textContent = data.event.name;
 
