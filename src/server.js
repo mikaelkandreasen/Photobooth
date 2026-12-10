@@ -66,14 +66,14 @@ function createApp(overrides = {}) {
     const secret = setting('totp_secret');
     if (!secret) return false;
     const step = totp.verify(secret, input, { lastStep: Number(setting('totp_last_step') || 0) });
-    if (step !== null) { setSetting('totp_last_step', String(step)); return true; }
+    if (step !== null) { setSetting('totp_last_step', String(step)); return 'authenticator'; }
     const hash = totp.hashRecovery(input);
     const list = JSON.parse(setting('totp_recovery') || '[]');
     const i = list.indexOf(hash);
     if (i < 0 || !/[a-f0-9]{10}/i.test(String(input).replace(/[^a-f0-9]/gi, ''))) return false;
     list.splice(i, 1); setSetting('totp_recovery', JSON.stringify(list));
     audit(db, 'admin', null, '2fa_recovery_code_used', { left: list.length });
-    return true;
+    return 'recovery';
   }
   const loginLimiter = limiterFor(5, 10 * 60 * 1000);
   const codeLimiter = limiterFor(20, 10 * 60 * 1000);
@@ -328,6 +328,46 @@ function createApp(overrides = {}) {
     res.end(text);
   });
 
+  // --- admin login history (About > Logins): every login is recorded; last_seen_at moves while the session is used
+  const lastTouch = new Map();
+  function startAdminSession(req, ip, method) {
+    const sid = auth.newSid();
+    const now = Date.now();
+    const cc = String(req.headers['cf-ipcountry'] || '').toUpperCase();
+    const country = /^[A-Z]{2}$/.test(cc) && cc !== 'XX' && cc !== 'T1' ? cc : null;
+    const city = req.headers['cf-ipcity'] ? decodeURIComponent(String(req.headers['cf-ipcity'])).slice(0, 80) : null;
+    run('INSERT INTO admin_logins (id, started_at, last_seen_at, ip, method, country, city, user_agent) VALUES (?,?,?,?,?,?,?,?)', sid, now, now, ip || '', method, country, city, String(req.headers['user-agent'] || '').slice(0, 200));
+    if (U.isPrivateAddr(ip)) run("UPDATE admin_logins SET country = 'LAN' WHERE id = ?", sid);
+    else if (cfg.geoLookup && !city) geoLookup(sid, ip);
+    return auth.issue(sid);
+  }
+  function geoLookup(sid, ip) {
+    fetch(`https://ipwho.is/${encodeURIComponent(ip)}?fields=success,country_code,city`, { signal: AbortSignal.timeout(4000) })
+      .then((r) => r.json())
+      .then((g) => { if (g && g.success) run('UPDATE admin_logins SET country = COALESCE(country, ?), city = COALESCE(city, ?) WHERE id = ?', g.country_code || null, g.city || null, sid); })
+      .catch(() => { /* location is optional */ });
+  }
+  function touchAdminSession(sid) {
+    if (!sid) return;
+    const now = Date.now();
+    if (now - (lastTouch.get(sid) || 0) < 60000) return;
+    lastTouch.set(sid, now);
+    if (lastTouch.size > 500) lastTouch.clear();
+    run('UPDATE admin_logins SET last_seen_at = ? WHERE id = ? AND ended_at IS NULL', now, sid);
+  }
+  function endAdminSession(sid, reason) {
+    if (!sid) return;
+    const now = Date.now();
+    run('UPDATE admin_logins SET ended_at = ?, last_seen_at = ?, end_reason = ? WHERE id = ? AND ended_at IS NULL', now, now, reason, sid);
+  }
+  route('GET', '/api/logins', ADMIN, ({ res, admin }) => {
+    const list = rows('SELECT * FROM admin_logins ORDER BY started_at DESC LIMIT 200').map((l) => ({
+      startedAt: l.started_at, lastSeenAt: l.last_seen_at, endedAt: l.ended_at, endReason: l.end_reason, ip: l.ip, method: l.method,
+      country: l.country, city: l.city, userAgent: l.user_agent, current: l.id === admin,
+    }));
+    U.sendJson(res, 200, { logins: list });
+  });
+
   // --- admin session
   route('POST', '/api/login', PUBLIC, async ({ req, res, ip }) => {
     if (loginLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
@@ -345,7 +385,7 @@ function createApp(overrides = {}) {
     }
     loginLimiter.reset(ip);
     audit(db, 'admin', ip, 'login');
-    res.setHeader('Set-Cookie', auth.cookieHeader(auth.issue(), isHttps(req)));
+    res.setHeader('Set-Cookie', auth.cookieHeader(startAdminSession(req, ip, 'password'), isHttps(req)));
     U.sendJson(res, 200, { ok: true });
   });
   route('POST', '/api/login/2fa', PUBLIC, async ({ req, res, ip }) => {
@@ -356,7 +396,8 @@ function createApp(overrides = {}) {
     const tries = (ticketTries.get(id) || 0) + 1;
     ticketTries.set(id, tries);
     if (tries > 5) throw U.httpError(429, 'too_many_attempts');
-    if (!checkSecondFactor(body.code)) {
+    const factor = checkSecondFactor(body.code);
+    if (!factor) {
       loginLimiter.record(ip);
       audit(db, 'anonymous', ip, 'login_2fa_failed');
       throw U.httpError(401, 'wrong_code');
@@ -364,7 +405,7 @@ function createApp(overrides = {}) {
     ticketTries.delete(id);
     loginLimiter.reset(ip);
     audit(db, 'admin', ip, 'login', { twofa: true });
-    res.setHeader('Set-Cookie', auth.cookieHeader(auth.issue(), isHttps(req)));
+    res.setHeader('Set-Cookie', auth.cookieHeader(startAdminSession(req, ip, factor === 'recovery' ? 'password+recovery' : 'password+authenticator'), isHttps(req)));
     U.sendJson(res, 200, { ok: true });
   });
 
@@ -398,6 +439,7 @@ function createApp(overrides = {}) {
     U.sendJson(res, 200, { ok: true });
   });
   route('POST', '/api/logout', PUBLIC, ({ req, res }) => {
+    endAdminSession(isAdmin(req), 'logout');
     res.setHeader('Set-Cookie', auth.cookieHeader('', isHttps(req)));
     U.sendJson(res, 200, { ok: true });
   });
@@ -904,6 +946,7 @@ function createApp(overrides = {}) {
 
       if (method !== 'GET' && !sameOrigin(req)) throw U.httpError(403, 'bad_origin');
       const admin = isAdmin(req);
+      if (admin && r.opts.auth === 'admin') touchAdminSession(admin);
       const boothEvent = auth.verifyBooth(U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE]);
       let allowed = true;
       if (r.opts.auth === 'admin') allowed = admin;
@@ -927,6 +970,7 @@ function createApp(overrides = {}) {
           if (!row('SELECT id FROM events WHERE id = ?', eventId)) throw U.httpError(404, 'not_found');
           const cookies = [auth.boothCookieHeader(auth.issueBooth(eventId), isHttps(req))];
           if (admin) {
+            endAdminSession(admin, 'booth');
             cookies.push(auth.cookieHeader('', isHttps(req)));
             audit(db, 'admin', ip, 'booth_mode_entered', { event: eventId });
           }

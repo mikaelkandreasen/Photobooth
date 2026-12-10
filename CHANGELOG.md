@@ -4,6 +4,11 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.11.0
+
+- About > Logins (admin only): every admin login with time, location (Cloudflare country/city headers, else a lookup at ipwho.is; `GEOIP_LOOKUP=0` turns the lookup off), IP, method (password, password + authenticator, password + recovery code), browser/OS, time on site (login to last activity or logout) and status. Kept for a year. Migration v11 (backup `photobooth.db.bak-v10`).
+- The admin cookie now carries a session id, so everyone is signed out once when this version is installed.
+
 ## 0.10.1
 
 - Archive page: "Back to live events" button.

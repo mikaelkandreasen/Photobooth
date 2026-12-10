@@ -74,6 +74,41 @@
   await renderBackup();
 
   // ---- two-factor login (authenticator app)
+  // Login history: when, from where, which method, how long the session was in use
+  const lg = h('div', { class: 'card wide-card' });
+  {
+    const data = await api('/api/logins').catch(() => null);
+    const lang = PB.getLang();
+    const place = (l) => {
+      let country = l.country || '';
+      if (country === 'LAN') country = t('logins.lan');
+      else if (/^[A-Z]{2}$/.test(country)) { try { country = new Intl.DisplayNames([lang], { type: 'region' }).of(country) || country; } catch { /* keep the code */ } }
+      return [l.city, country].filter(Boolean).join(', ') || '–';
+    };
+    const device = (ua) => {
+      const s = String(ua || '');
+      const br = /Edg\//.test(s) ? 'Edge' : /OPR\//.test(s) ? 'Opera' : /Firefox\//.test(s) ? 'Firefox' : /Chrome\//.test(s) ? 'Chrome' : /Safari\//.test(s) ? 'Safari' : '';
+      const os = /Windows/.test(s) ? 'Windows' : /Android/.test(s) ? 'Android' : /iPhone|iPad/.test(s) ? 'iOS' : /Mac OS X/.test(s) ? 'macOS' : /Linux/.test(s) ? 'Linux' : '';
+      return [br, os].filter(Boolean).join(' / ') || '–';
+    };
+    const dur = (ms) => {
+      const m = Math.max(0, Math.round(ms / 60000));
+      if (m < 1) return '< 1 min';
+      return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
+    };
+    const status = (l) => (l.current ? t('logins.active_now') : l.endedAt ? t(`logins.end_${l.endReason === 'booth' ? 'booth' : 'logout'}`) : (Date.now() - l.lastSeenAt < 5 * 60000 ? t('logins.active_now') : t('logins.end_timeout')));
+    if (!data) lg.append(h('p', { class: 'error' }, t('common.error')));
+    else if (!data.logins.length) lg.append(h('p', { class: 'muted' }, t('logins.empty')));
+    else {
+      lg.append(h('p', { class: 'muted' }, t('logins.intro')), h('div', { style: 'overflow-x:auto' }, h('table', {},
+        h('thead', {}, h('tr', {}, ['logins.time', 'logins.location', 'logins.ip', 'logins.method', 'logins.device', 'logins.duration', 'logins.status'].map((k) => h('th', {}, t(k))))),
+        h('tbody', {}, data.logins.map((l) => h('tr', {},
+          h('td', {}, PB.fmtTime(l.startedAt)), h('td', {}, place(l)), h('td', {}, h('code', {}, l.ip || '–')),
+          h('td', {}, t(`logins.m_${l.method.replace('+', '_')}`)), h('td', {}, device(l.userAgent)),
+          h('td', {}, dur((l.endedAt || l.lastSeenAt) - l.startedAt)), h('td', {}, status(l))))))));
+    }
+  }
+
   const tf = h('div', { class: 'card' });
   async function renderTwofa() {
     const st = await api('/api/2fa').catch(() => null);
@@ -130,6 +165,7 @@
     ['dns', t('about.dns'), [deliver || h('p', { class: 'muted' }, t('about.dns_none'))]],
     ['backup', t('backup.title'), [bk]],
     ['system', t('about.system'), [storage || h('p', { class: 'muted' }, '–')]],
+    ['logins', t('logins.title'), [lg]],
     ['twofa', t('twofa.title'), [tf]],
     ['changelog', t('about.changelog'), [h('pre', {}, log)]],
   ];
@@ -140,6 +176,7 @@
   const toggle = h('button', { type: 'button', class: 'sidetoggle', onclick: () => setCollapsed(!wrap.classList.contains('collapsed')) }, '☰ ' + t('about.sections'));
   function show() {
     const cur = sections.find(([id]) => id === location.hash.slice(1)) || sections[0];
+    content.classList.toggle('widecontent', cur[0] === 'logins');
     content.replaceChildren(h('h2', {}, cur[1]), ...cur[2]);
     for (const el of side.children) el.classList.toggle('active', el.dataset.id === cur[0]);
   }

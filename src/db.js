@@ -134,6 +134,23 @@ const MIGRATIONS = [
       logo_file TEXT
     );`,
   },
+  {
+    version: 11,
+    // one row per admin login: where from, how, and how long the session was in use
+    sql: `CREATE TABLE admin_logins (
+      id TEXT PRIMARY KEY,
+      started_at INTEGER NOT NULL,
+      last_seen_at INTEGER NOT NULL,
+      ended_at INTEGER,
+      end_reason TEXT,
+      ip TEXT,
+      method TEXT NOT NULL,
+      country TEXT,
+      city TEXT,
+      user_agent TEXT
+    );
+    CREATE INDEX admin_logins_started ON admin_logins (started_at);`,
+  },
 ];
 
 function migrate(db, file) {

@@ -181,6 +181,7 @@ async function heartbeat({ db, cfg }, now = Date.now()) {
 async function dailyJob(ctx) {
   const out = { backup: null, notices: [], heartbeat: null };
   out.heartbeat = await heartbeat(ctx);
+  ctx.db.prepare('DELETE FROM admin_logins WHERE started_at < ?').run(Date.now() - 365 * DAY); // login history is kept for a year
   if (ctx.cfg.rcloneUrl) out.backup = await runBackup(ctx);
   out.notices = await expiryNotices(ctx);
   return out;

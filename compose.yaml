@@ -30,6 +30,7 @@ services:
       BACKUP_ALERT_EMAIL: ${BACKUP_ALERT_EMAIL:-}
       ADMIN_EMAIL: ${ADMIN_EMAIL:-}
       HEARTBEAT_DAYS: ${HEARTBEAT_DAYS:-85}
+      GEOIP_LOOKUP: ${GEOIP_LOOKUP:-1}
     volumes:
       - photobooth-data:/data
 

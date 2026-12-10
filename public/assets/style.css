@@ -301,3 +301,5 @@ main.wide td code { white-space: pre-wrap; word-break: break-all; }
 @media (max-width: 760px) { .aboutwrap { flex-direction: column; } .sidenav { flex-basis: auto; width: 100%; position: static; } }
 .booth .pairwrap { display: flex; flex-wrap: wrap; gap: 2.5rem; align-items: center; justify-content: center; text-align: center; }
 .booth .pairwrap .qrbox img { width: min(30vmin, 240px); height: min(30vmin, 240px); }
+.aboutcontent.widecontent { max-width: none; }
+.aboutcontent td code { white-space: nowrap; }

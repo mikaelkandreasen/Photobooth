@@ -16,19 +16,21 @@ function makeAuth({ adminPassword, sessionSecret }) {
     return crypto.timingSafeEqual(d, pwDigest);
   }
 
-  function issue() {
-    const exp = String(Date.now() + TTL_MS);
-    return `${exp}.${sign(exp)}`;
+  // The cookie carries a random session id so every login can be recorded and followed (admin_logins table).
+  const newSid = () => crypto.randomBytes(9).toString('base64url');
+  function issue(sid = newSid()) {
+    const body = `${sid}.${Date.now() + TTL_MS}`;
+    return `${body}.${sign(`admin:${body}`)}`;
   }
 
+  // Returns the session id of a valid cookie, otherwise null.
   function verify(value) {
-    if (!value) return false;
-    const [exp, sig] = String(value).split('.');
-    if (!exp || !sig) return false;
-    const want = sign(exp);
-    if (sig.length !== want.length) return false;
-    if (!crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return false;
-    return Number(exp) > Date.now();
+    const parts = String(value || '').split('.');
+    if (parts.length !== 3) return null;
+    const [sid, exp, sig] = parts;
+    const want = sign(`admin:${sid}.${exp}`);
+    if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+    return Number(exp) > Date.now() ? sid : null;
   }
 
   function cookieHeader(value, secure) {
@@ -72,7 +74,7 @@ function makeAuth({ adminPassword, sessionSecret }) {
     return Number(exp) > Date.now() ? id : null;
   }
 
-  return { issueTicket, verifyTicket, COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
+  return { newSid, issueTicket, verifyTicket, COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
 }
 
 module.exports = { makeAuth };

@@ -191,6 +191,10 @@ About > Two-factor sign-in > Set up: scan the QR code with an authenticator app,
 - Lost phone: use a recovery code, or start the container once with `RESET_2FA=1`, sign in with the password, set it up again, then remove the variable.
 - The secret is stored in the database (so also in database backups); keep backups private.
 
+## Login history
+
+About > Logins lists every admin login: time, location, IP, method, browser and time on site. Location comes from Cloudflare's `CF-IPCountry` header (add the city with Cloudflare's "Add visitor location headers" managed transform); without a city the IP is looked up at ipwho.is, which sends the admin's IP to that service. Set `GEOIP_LOOKUP=0` to turn that off. Entries are deleted after a year.
+
 ## Heartbeat
 
 Every `HEARTBEAT_DAYS` days (default 85, 0 = off) the admin address (`ADMIN_EMAIL`, else `BACKUP_ALERT_EMAIL`) gets an "I'm still here" mail. It is sent by the daily job, and as a mail sent through the API it keeps the Brevo key from being deactivated after 90 days of inactivity.
