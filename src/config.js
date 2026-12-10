@@ -17,6 +17,7 @@ function loadConfig(env = process.env) {
     port: int(env.PORT, 3000, 1, 65535),
     dataDir: path.resolve(env.DATA_DIR || path.join(__dirname, '..', 'data')),
     adminPassword: env.ADMIN_PASSWORD || '',
+    reset2fa: env.RESET_2FA === '1',
     sessionSecret: env.SESSION_SECRET || '',
     publicUrl: (env.PUBLIC_URL || '').replace(/\/+$/, ''),
     retentionDays: int(env.RETENTION_DAYS, 30, 1, 365),

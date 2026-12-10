@@ -102,6 +102,11 @@ const MIGRATIONS = [
     // booth theme (colours and graphics), chosen per event; 'default' = plain SAEM look
     sql: `ALTER TABLE events ADD COLUMN theme TEXT NOT NULL DEFAULT 'default';`,
   },
+  {
+    version: 8,
+    // key/value settings (two-factor login for the admin)
+    sql: `CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);`,
+  },
 ];
 
 function migrate(db, file) {

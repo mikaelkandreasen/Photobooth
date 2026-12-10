@@ -4,6 +4,12 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.7.0
+
+- Two-factor sign-in for the admin with an authenticator app (TOTP: Microsoft/Google Authenticator, Authy, 1Password ...). Set up on the About page with a QR code; 8 one-time recovery codes; each code works once; turning it off needs password + code. Audit log entries for every step. `RESET_2FA=1` in the environment switches it off at start-up (lost phone, no recovery codes).
+- New themes: 18, 30, 40, 50 and 60 year birthdays (with number medallion), Anniversary/jubilee, School start, Naming celebration, Running/race. Confirmation is now a big theme too.
+- Migration v8 (settings table; automatic backup `photobooth.db.bak-v7`).
+
 ## 0.6.0
 
 - Booth themes per event (in addition to the event logo): Football, Handball, Gymnastics, Trampoline gym, Floorball, Christmas, Easter, Midsummer, Copper wedding (12½), Wedding, Silver wedding (25), Birthday, Baptism, New Year's Eve, Halloween, Graduation party, Confirmation, Fastelavn.

@@ -182,3 +182,11 @@ Authenticate the sender domain in Brevo (Senders, Domains & Dedicated IPs): add 
 ## Themes
 
 Pick a theme per event in the event dialog. Themes are defined in `public/assets/themes.js` (colours, motifs, garlands); add a theme there plus a `theme.<id>` name in both `public/i18n/*.json` files. Animations stop automatically if the screen is set to "reduce motion".
+
+## Two-factor sign-in
+
+About > Two-factor sign-in > Set up: scan the QR code with an authenticator app, enter the 6-digit code, and save the recovery codes. After that the login asks for a code after the password.
+- This is a time-based code (TOTP), not a push approval: push prompts in Microsoft Authenticator only exist for Microsoft Entra accounts, and need a push service for anything self-hosted.
+- The phone's clock must be right (automatic time). Each code works once.
+- Lost phone: use a recovery code, or start the container once with `RESET_2FA=1`, sign in with the password, set it up again, then remove the variable.
+- The secret is stored in the database (so also in database backups); keep backups private.

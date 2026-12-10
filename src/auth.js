@@ -58,7 +58,21 @@ function makeAuth({ adminPassword, sessionSecret }) {
     return `${BOOTH_COOKIE}=${value || ''}; ${flags.join('; ')}`;
   }
 
-  return { COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
+  // Step-1 ticket (password accepted, second factor still missing): 5 minutes, one random id per ticket.
+  function issueTicket() {
+    const body = `${crypto.randomBytes(9).toString('base64url')}.${Date.now() + 5 * 60 * 1000}`;
+    return `${body}.${sign(`2fa:${body}`)}`;
+  }
+  function verifyTicket(value) {
+    const parts = String(value || '').split('.');
+    if (parts.length !== 3) return null;
+    const [id, exp, sig] = parts;
+    const want = sign(`2fa:${id}.${exp}`);
+    if (sig.length !== want.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(want))) return null;
+    return Number(exp) > Date.now() ? id : null;
+  }
+
+  return { issueTicket, verifyTicket, COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
 }
 
 module.exports = { makeAuth };

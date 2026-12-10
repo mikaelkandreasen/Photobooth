@@ -15,6 +15,7 @@ const { Hub } = require('./hub');
 const { buildMail, sendMail } = require('./mail');
 const { purgeExpired, deleteSession, deleteEvent } = require('./retention');
 const U = require('./util');
+const totp = require('./totp');
 const Themes = require('../public/assets/themes.js');
 
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -48,6 +49,31 @@ function createApp(overrides = {}) {
   const auth = makeAuth(cfg);
   const hub = new Hub();
 
+  const setting = (k) => (row('SELECT value FROM settings WHERE key = ?', k) || {}).value;
+  const setSetting = (k, v) => run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', k, v);
+  const twofaEnabled = () => !!setting('totp_secret');
+  const ticketTries = new Map();
+  setInterval(() => ticketTries.clear(), 10 * 60 * 1000).unref();
+  // RESET_2FA=1 in the environment switches two-factor off at start-up (lost phone and no recovery codes)
+  if (cfg.reset2fa) {
+    for (const k of ['totp_secret', 'totp_last_step', 'totp_recovery', 'totp_pending']) db.prepare('DELETE FROM settings WHERE key = ?').run(k);
+    audit(db, 'system', null, '2fa_reset_by_env');
+    console.warn('[warn] RESET_2FA=1: two-factor login was switched off. Remove the variable again.');
+  }
+  // an authenticator code (each 30 s step works once) or a one-time recovery code
+  function checkSecondFactor(input) {
+    const secret = setting('totp_secret');
+    if (!secret) return false;
+    const step = totp.verify(secret, input, { lastStep: Number(setting('totp_last_step') || 0) });
+    if (step !== null) { setSetting('totp_last_step', String(step)); return true; }
+    const hash = totp.hashRecovery(input);
+    const list = JSON.parse(setting('totp_recovery') || '[]');
+    const i = list.indexOf(hash);
+    if (i < 0 || !/[a-f0-9]{10}/i.test(String(input).replace(/[^a-f0-9]/gi, ''))) return false;
+    list.splice(i, 1); setSetting('totp_recovery', JSON.stringify(list));
+    audit(db, 'admin', null, '2fa_recovery_code_used', { left: list.length });
+    return true;
+  }
   const loginLimiter = limiterFor(5, 10 * 60 * 1000);
   const codeLimiter = limiterFor(20, 10 * 60 * 1000);
   const mailLimiter = limiterFor(15, 60 * 60 * 1000);
@@ -305,9 +331,64 @@ function createApp(overrides = {}) {
       audit(db, 'anonymous', ip, 'login_failed');
       throw U.httpError(401, 'wrong_password');
     }
+    if (twofaEnabled()) {
+      // password is right, but a code from the authenticator app is still needed
+      audit(db, 'anonymous', ip, 'login_password_ok_2fa_pending');
+      U.sendJson(res, 200, { twofa: true, ticket: auth.issueTicket() });
+      return;
+    }
     loginLimiter.reset(ip);
     audit(db, 'admin', ip, 'login');
     res.setHeader('Set-Cookie', auth.cookieHeader(auth.issue(), isHttps(req)));
+    U.sendJson(res, 200, { ok: true });
+  });
+  route('POST', '/api/login/2fa', PUBLIC, async ({ req, res, ip }) => {
+    if (loginLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    const body = await U.readJson(req);
+    const id = auth.verifyTicket(body.ticket);
+    if (!id || !twofaEnabled()) throw U.httpError(401, 'ticket_expired');
+    const tries = (ticketTries.get(id) || 0) + 1;
+    ticketTries.set(id, tries);
+    if (tries > 5) throw U.httpError(429, 'too_many_attempts');
+    if (!checkSecondFactor(body.code)) {
+      loginLimiter.record(ip);
+      audit(db, 'anonymous', ip, 'login_2fa_failed');
+      throw U.httpError(401, 'wrong_code');
+    }
+    ticketTries.delete(id);
+    loginLimiter.reset(ip);
+    audit(db, 'admin', ip, 'login', { twofa: true });
+    res.setHeader('Set-Cookie', auth.cookieHeader(auth.issue(), isHttps(req)));
+    U.sendJson(res, 200, { ok: true });
+  });
+
+  // --- two-factor (authenticator app): setup, enable, disable
+  route('GET', '/api/2fa', ADMIN, ({ res }) => U.sendJson(res, 200, { enabled: twofaEnabled(), recoveryLeft: JSON.parse(setting('totp_recovery') || '[]').length }));
+  route('POST', '/api/2fa/setup', ADMIN, ({ res }) => {
+    if (twofaEnabled()) throw U.httpError(409, 'already_enabled');
+    const secret = totp.newSecret();
+    setSetting('totp_pending', secret);
+    U.sendJson(res, 200, { secret, otpauth: totp.otpauth(secret, 'admin', `Photobooth ${new URL(cfg.publicUrl || 'http://localhost').hostname}`) });
+  });
+  route('POST', '/api/2fa/enable', ADMIN, async ({ req, res, ip }) => {
+    const body = await U.readJson(req);
+    const pending = setting('totp_pending');
+    if (!pending) throw U.httpError(409, 'no_setup');
+    const step = totp.verify(pending, body.code);
+    if (step === null) throw U.httpError(401, 'wrong_code');
+    const codes = totp.newRecoveryCodes();
+    setSetting('totp_secret', pending); setSetting('totp_last_step', String(step));
+    setSetting('totp_recovery', JSON.stringify(codes.map(totp.hashRecovery)));
+    db.prepare("DELETE FROM settings WHERE key = 'totp_pending'").run();
+    audit(db, 'admin', ip, '2fa_enabled');
+    U.sendJson(res, 200, { ok: true, recoveryCodes: codes });
+  });
+  route('POST', '/api/2fa/disable', ADMIN, async ({ req, res, ip }) => {
+    const body = await U.readJson(req);
+    if (!twofaEnabled()) throw U.httpError(409, 'not_enabled');
+    if (!auth.checkPassword(body.password) || !checkSecondFactor(body.code)) { audit(db, 'admin', ip, '2fa_disable_failed'); throw U.httpError(401, 'wrong_code'); }
+    for (const k of ['totp_secret', 'totp_last_step', 'totp_recovery', 'totp_pending']) db.prepare('DELETE FROM settings WHERE key = ?').run(k);
+    audit(db, 'admin', ip, '2fa_disabled');
     U.sendJson(res, 200, { ok: true });
   });
   route('POST', '/api/logout', PUBLIC, ({ req, res }) => {

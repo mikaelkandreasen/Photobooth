@@ -48,11 +48,54 @@
       line(dns.dmarc.found, dns.dmarc.found ? t('about.dns_dmarc_ok') : t('about.dns_dmarc_missing')),
       h('p', { class: 'muted' }, t('about.dns_note'))] : h('p', { class: 'muted' }, t('about.dns_none')));
 
+  // ---- two-factor login (authenticator app)
+  const tf = h('div', { class: 'card' });
+  async function renderTwofa() {
+    const st = await api('/api/2fa').catch(() => null);
+    if (!st) { tf.replaceChildren(); return; }
+    const msg = h('p', { class: 'msg', role: 'status' });
+    if (st.enabled) {
+      const pw = h('input', { type: 'password', autocomplete: 'current-password', 'aria-label': t('login.password') });
+      const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 12, 'aria-label': t('login.code') });
+      tf.replaceChildren(
+        h('p', { class: 'ok' }, '✓ ' + t('twofa.on', { n: st.recoveryLeft })),
+        h('p', { class: 'muted' }, t('twofa.disable_hint')),
+        h('label', {}, t('login.password')), pw, h('label', {}, t('login.code')), code,
+        h('p', {}, h('button', { type: 'button', class: 'danger', onclick: async () => {
+          try { await api('/api/2fa/disable', { method: 'POST', body: { password: pw.value, code: code.value } }); await renderTwofa(); } catch (ex) { msg.className = 'msg error'; msg.textContent = ex.code === 'wrong_code' ? t('twofa.wrong') : errorText(ex); }
+        } }, t('twofa.disable'))), msg);
+      return;
+    }
+    tf.replaceChildren(
+      h('p', { class: 'error' }, '✗ ' + t('twofa.off')),
+      h('p', { class: 'muted' }, t('twofa.intro')),
+      h('p', {}, h('button', { type: 'button', class: 'primary', onclick: async () => {
+        try {
+          const s = await api('/api/2fa/setup', { method: 'POST', body: {} });
+          const code = h('input', { type: 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: 7, 'aria-label': t('login.code') });
+          tf.replaceChildren(
+            h('p', {}, t('twofa.scan')),
+            h('img', { src: QR.svgUri(s.otpauth), alt: '', style: 'width:200px;height:200px;background:#fff;padding:6px;border:1px solid var(--line)' }),
+            h('p', { class: 'muted' }, t('twofa.manual')), h('p', {}, h('code', {}, s.secret.match(/.{1,4}/g).join(' '))),
+            h('label', {}, t('twofa.confirm')), code,
+            h('p', {}, h('button', { type: 'button', class: 'primary', onclick: async () => {
+              try {
+                const r = await api('/api/2fa/enable', { method: 'POST', body: { code: code.value } });
+                tf.replaceChildren(h('p', { class: 'ok' }, '✓ ' + t('twofa.enabled')), h('p', {}, t('twofa.recovery')),
+                  h('pre', {}, r.recoveryCodes.join('\n')), h('p', { class: 'muted' }, t('twofa.recovery_hint')));
+              } catch (ex) { msg.className = 'msg error'; msg.textContent = ex.code === 'wrong_code' ? t('twofa.wrong') : errorText(ex); }
+            } }, t('twofa.enable'))), msg);
+        } catch (ex) { msg.className = 'msg error'; msg.textContent = errorText(ex); }
+      } }, t('twofa.start'))), msg);
+  }
+  await renderTwofa();
+
   main.replaceChildren(
     h('h1', {}, t('about.title')),
     h('div', { class: 'card' },
       h('p', {}, h('strong', {}, `${t('about.version')}: `), `v${v.version}`),
       h('p', {}, h('strong', {}, `${t('about.build')}: `), v.build)),
+    h('h2', {}, t('twofa.title')), tf,
     h('h2', {}, t('about.mail')),
     h('div', { class: 'card' },
       h('p', { class: mail.configured ? 'ok' : 'error' }, mail.configured ? t('about.mail_ok', { from: mail.from }) : t('about.mail_missing')),
