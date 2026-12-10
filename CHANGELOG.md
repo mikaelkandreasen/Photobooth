@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.10.0
+
+- "I'm still here" mail to the admin every 85 days (`HEARTBEAT_DAYS`, 0 = off) at the daily 07:50 run, to `ADMIN_EMAIL` (falls back to `BACKUP_ALERT_EMAIL`). It also keeps the Brevo API key active (Brevo deactivates keys after 90 days without use). A failed send is retried the next day.
+
 ## 0.9.2
 
 - DNS check (SPF/DKIM/DMARC) asks 1.1.1.1 and 8.8.8.8 first and falls back to the container's own DNS, so a filtered or stale local resolver no longer shows SPF as missing.

@@ -163,8 +163,24 @@ async function expiryNotices({ db, cfg, now = Date.now() }) {
   return sent;
 }
 
+// "I'm still here" mail to the admin every HEARTBEAT_DAYS days. A successful send also counts as Brevo API activity,
+// so the key is not deactivated after 90 days without use. A failed attempt is retried the next day.
+async function heartbeat({ db, cfg }, now = Date.now()) {
+  if (!cfg.heartbeatDays || !cfg.adminEmail || !cfg.brevoApiKey) return null;
+  const last = Number(getSetting(db, 'heartbeat_last') || 0);
+  if (last && now - last < cfg.heartbeatDays * DAY) return null;
+  const events = db.prepare('SELECT COUNT(*) AS n FROM events').get().n;
+  const photos = db.prepare('SELECT COUNT(*) AS n FROM photos WHERE web_path IS NOT NULL').get().n;
+  let bk = ''; try { const l = JSON.parse(getSetting(db, 'backup_last') || 'null'); if (l) bk = `Last backup: ${l.ok === false ? 'failed' : 'ok'}${l.at ? ' (' + new Date(l.at).toISOString().slice(0, 10) + ')' : ''}.`; } catch { /* ignore */ }
+  const lines = [`Photobooth v${cfg.version} is running.`, `Events: ${events}. Photos stored: ${photos}.`, bk, `Next check-in in ${cfg.heartbeatDays} days.`].filter(Boolean);
+  const status = await send(db, cfg, cfg.adminEmail, { subject: "Photobooth: I'm still here", text: lines.join('\n'), html: `<p>${lines.map(esc).join('<br>')}</p>` }, 'heartbeat');
+  if (status === 'sent') setSetting(db, 'heartbeat_last', now);
+  return status;
+}
+
 async function dailyJob(ctx) {
-  const out = { backup: null, notices: [] };
+  const out = { backup: null, notices: [], heartbeat: null };
+  out.heartbeat = await heartbeat(ctx);
   if (ctx.cfg.rcloneUrl) out.backup = await runBackup(ctx);
   out.notices = await expiryNotices(ctx);
   return out;
@@ -186,4 +202,4 @@ function startScheduler({ db, cfg }) {
   return () => clearInterval(timer);
 }
 
-module.exports = { buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };
+module.exports = { heartbeat, buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };

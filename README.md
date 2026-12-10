@@ -191,6 +191,10 @@ About > Two-factor sign-in > Set up: scan the QR code with an authenticator app,
 - Lost phone: use a recovery code, or start the container once with `RESET_2FA=1`, sign in with the password, set it up again, then remove the variable.
 - The secret is stored in the database (so also in database backups); keep backups private.
 
+## Heartbeat
+
+Every `HEARTBEAT_DAYS` days (default 85, 0 = off) the admin address (`ADMIN_EMAIL`, else `BACKUP_ALERT_EMAIL`) gets an "I'm still here" mail. It is sent by the daily job, and as a mail sent through the API it keeps the Brevo key from being deactivated after 90 days of inactivity.
+
 ## Jottacloud backup
 
 Every morning at 07:50 (`BACKUP_TIME`, container time) the original photos are mirrored to Jottacloud, one folder per event (`2026-12-12 Event name/`). Only originals; web copies are not backed up. The mirror matches what exists in the app: photos deleted here (after the retention period, or through the Privacy page) are removed from Jottacloud on the next run.

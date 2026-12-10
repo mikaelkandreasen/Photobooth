@@ -28,6 +28,9 @@ function loadConfig(env = process.env) {
     rcloneSrc: env.RCLONE_SRC || '/data/backup',
     backupTime: env.BACKUP_TIME === undefined ? '07:50' : env.BACKUP_TIME,
     backupAlertEmail: env.BACKUP_ALERT_EMAIL || '',
+    // "I'm still here" mail to the admin every HEARTBEAT_DAYS days (0 = off); also keeps the Brevo API key active
+    adminEmail: env.ADMIN_EMAIL || env.BACKUP_ALERT_EMAIL || '',
+    heartbeatDays: env.HEARTBEAT_DAYS === undefined ? 85 : Math.max(0, Math.min(365, parseInt(env.HEARTBEAT_DAYS, 10) || 0)),
     defaultLang: env.DEFAULT_LANG === 'da' ? 'da' : 'en',
     brevoApiKey: env.BREVO_API_KEY || '',
     mailFromEmail: env.MAIL_FROM_EMAIL || '',
