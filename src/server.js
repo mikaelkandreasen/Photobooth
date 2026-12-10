@@ -759,9 +759,19 @@ function createApp(overrides = {}) {
   route('GET', '/api/mail/dns', ADMIN, async ({ res }) => {
     const domain = String(cfg.mailFromEmail || '').split('@')[1] || '';
     if (!domain) return U.sendJson(res, 200, { domain: null });
-    const resolver = cfg.dnsResolver || dnsp;
-    const txt = async (name) => { try { return (await resolver.resolveTxt(name)).map((a) => a.join('')); } catch { return []; } };
-    const cname = async (name) => { try { return await resolver.resolveCname(name); } catch { return []; } };
+    // Ask public resolvers (the same view the receiving mail servers have) and fall back to the container's own DNS,
+    // which on a home network may be filtered or cache old answers. A lookup that errors is not the same as "no record".
+    const resolvers = cfg.dnsResolver ? [cfg.dnsResolver] : [];
+    if (!resolvers.length) {
+      for (const ip of ['1.1.1.1', '8.8.8.8']) { const r = new dnsp.Resolver({ timeout: 3000, tries: 1 }); r.setServers([ip]); resolvers.push(r); }
+      resolvers.push(dnsp);
+    }
+    const lookup = async (fn, ok) => {
+      for (const r of resolvers) { try { const v = await fn(r); if (ok(v)) return v; } catch { /* try the next resolver */ } }
+      return [];
+    };
+    const txt = (name) => lookup(async (r) => (await r.resolveTxt(name)).map((a) => a.join('')), (v) => v.length > 0);
+    const cname = (name) => lookup((r) => r.resolveCname(name), (v) => v.length > 0);
     const spf = (await txt(domain)).filter((v) => v.toLowerCase().startsWith('v=spf1'));
     const dmarc = (await txt(`_dmarc.${domain}`)).filter((v) => v.toLowerCase().startsWith('v=dmarc1'));
     let dkim = null;
