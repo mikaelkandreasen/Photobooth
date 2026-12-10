@@ -85,11 +85,22 @@ function createApp(overrides = {}) {
   const rows = (sql, ...args) => db.prepare(sql).all(...args);
   const run = (sql, ...args) => db.prepare(sql).run(...args);
 
+  // Booth pause screen timing: one setting for the whole photobooth (not per event)
+  const SAVER_LIMITS = { idleSec: [10, 3600, 180], slideSec: [5, 600, 45] };
+  const saverTimes = () => {
+    const out = {};
+    for (const [k, [lo, hi, def]] of Object.entries(SAVER_LIMITS)) {
+      const n = parseInt(setting(`saver_${k}`), 10);
+      out[k] = Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : def;
+    }
+    return out;
+  };
   const eventOut = (e) => ({
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
     boothGallery: !!e.booth_gallery,
+    saver: saverTimes(),
     pressCount: e.press_count || 0,
     torchMode: e.torch_mode || 'off', zoom: e.zoom || 1,
     startsAt: e.starts_at || null, endsAt: e.ends_at || null, qrShare: !!e.qr_share,
@@ -360,6 +371,21 @@ function createApp(overrides = {}) {
     const now = Date.now();
     run('UPDATE admin_logins SET ended_at = ?, last_seen_at = ?, end_reason = ? WHERE id = ? AND ended_at IS NULL', now, now, reason, sid);
   }
+  route('GET', '/api/settings', ADMIN, ({ res }) => U.sendJson(res, 200, { saver: saverTimes(), limits: SAVER_LIMITS }));
+  route('PUT', '/api/settings', ADMIN, async ({ req, res, ip }) => {
+    const body = await U.readJson(req);
+    const s = (body && body.saver) || {};
+    const next = {};
+    for (const [k, [lo, hi]] of Object.entries(SAVER_LIMITS)) {
+      const n = Number(s[k]);
+      if (!Number.isInteger(n) || n < lo || n > hi) throw U.httpError(400, 'invalid_input');
+      next[k] = n;
+    }
+    for (const [k, n] of Object.entries(next)) setSetting(`saver_${k}`, String(n));
+    audit(db, 'admin', ip, 'settings_changed', { saver: next });
+    U.sendJson(res, 200, { saver: saverTimes(), limits: SAVER_LIMITS });
+  });
+
   route('GET', '/api/logins', ADMIN, ({ res, admin }) => {
     const list = rows('SELECT * FROM admin_logins ORDER BY started_at DESC LIMIT 200').map((l) => ({
       startedAt: l.started_at, lastSeenAt: l.last_seen_at, endedAt: l.ended_at, endReason: l.end_reason, ip: l.ip, method: l.method,

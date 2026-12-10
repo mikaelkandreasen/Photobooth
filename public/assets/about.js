@@ -109,6 +109,27 @@
     }
   }
 
+  // Settings that apply to the whole photobooth
+  const st = h('div', { class: 'card' });
+  {
+    const cfgd = await api('/api/settings').catch(() => null);
+    if (!cfgd) st.append(h('p', { class: 'error' }, t('common.error')));
+    else {
+      const L = cfgd.limits;
+      const field = (key, label, hint) => {
+        const inp = h('input', { type: 'number', min: L[key][0], max: L[key][1], step: 1, value: String(cfgd.saver[key]), style: 'max-width:8rem' });
+        return [inp, h('label', {}, label, inp, h('small', { class: 'muted' }, ` ${hint} (${L[key][0]}–${L[key][1]} ${t('settings.seconds')}, ${t('settings.default')} ${L[key][2]})`))];
+      };
+      const [idle, idleRow] = field('idleSec', t('settings.saver_idle'), t('settings.saver_idle_hint'));
+      const [slide, slideRow] = field('slideSec', t('settings.saver_slide'), t('settings.saver_slide_hint'));
+      const msg = h('p', { class: 'muted' });
+      st.append(h('p', { class: 'muted' }, t('settings.intro')), h('h3', {}, t('settings.saver')), idleRow, slideRow,
+        h('p', {}, h('button', { class: 'primary', type: 'button', onclick: async () => {
+          try { await api('/api/settings', { method: 'PUT', body: { saver: { idleSec: Number(idle.value), slideSec: Number(slide.value) } } }); msg.className = 'msg ok'; msg.textContent = t('settings.saved'); } catch (ex) { msg.className = 'msg error'; msg.textContent = errorText(ex); }
+        } }, t('common.save'))), msg);
+    }
+  }
+
   const tf = h('div', { class: 'card' });
   async function renderTwofa() {
     const st = await api('/api/2fa').catch(() => null);
@@ -165,6 +186,7 @@
     ['dns', t('about.dns'), [deliver || h('p', { class: 'muted' }, t('about.dns_none'))]],
     ['backup', t('backup.title'), [bk]],
     ['system', t('about.system'), [storage || h('p', { class: 'muted' }, '–')]],
+    ['settings', t('settings.title'), [st]],
     ['logins', t('logins.title'), [lg]],
     ['twofa', t('twofa.title'), [tf]],
     ['changelog', t('about.changelog'), [h('pre', {}, log)]],

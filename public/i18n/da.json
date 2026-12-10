@@ -347,5 +347,15 @@
   "booth.saver_prev": "Forrige billede",
   "booth.saver_next": "Næste billede",
   "booth.saver_rotate_left": "Roter til venstre",
-  "booth.saver_rotate_right": "Roter til højre"
+  "booth.saver_rotate_right": "Roter til højre",
+  "settings.title": "Indstillinger",
+  "settings.intro": "Disse indstillinger gælder hele photoboothen, for alle events.",
+  "settings.saver": "Booth-pauseskærm",
+  "settings.saver_idle": "Start efter ",
+  "settings.saver_idle_hint": "uden berøring",
+  "settings.saver_slide": "Skift billede hvert ",
+  "settings.saver_slide_hint": "",
+  "settings.seconds": "sekunder",
+  "settings.default": "standard",
+  "settings.saved": "Gemt. Booth-skærme henter det, når de genindlæses."
 }

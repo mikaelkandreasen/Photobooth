@@ -347,5 +347,15 @@
   "booth.saver_prev": "Previous photo",
   "booth.saver_next": "Next photo",
   "booth.saver_rotate_left": "Rotate left",
-  "booth.saver_rotate_right": "Rotate right"
+  "booth.saver_rotate_right": "Rotate right",
+  "settings.title": "Settings",
+  "settings.intro": "These settings apply to the whole photobooth, for every event.",
+  "settings.saver": "Booth pause screen",
+  "settings.saver_idle": "Start after ",
+  "settings.saver_idle_hint": "without touch",
+  "settings.saver_slide": "Change photo every ",
+  "settings.saver_slide_hint": "",
+  "settings.seconds": "seconds",
+  "settings.default": "default",
+  "settings.saved": "Saved. Booth screens pick it up when they reload."
 }

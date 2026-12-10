@@ -118,8 +118,8 @@
   // --- pause screen: after 3 minutes without touch the booth shows the event's photos (if the gallery is on for this
   // event), the time and the date. The photo changes every 45 s; a tap on the photo goes back to taking pictures.
   const qs = new URLSearchParams(location.search);
-  const SAVER_IDLE_MS = (Number(qs.get('saveridle')) || 180) * 1000;
-  const SAVER_SLIDE_MS = (Number(qs.get('saverslide')) || 45) * 1000;
+  const SAVER_IDLE_MS = (Number(qs.get('saveridle')) || (event.saver && event.saver.idleSec) || 180) * 1000; // global setting; the URL values are for testing
+  const SAVER_SLIDE_MS = (Number(qs.get('saverslide')) || (event.saver && event.saver.slideSec) || 45) * 1000;
   let saver = null;
   let saverTimer = null;
   function armSaver() {
