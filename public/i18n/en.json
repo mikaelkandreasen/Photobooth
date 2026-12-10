@@ -378,5 +378,11 @@
   "logins.s_longest": "Longest session",
   "logins.s_failed": "Failed attempts",
   "logins.s_method": "Most used method",
-  "logins.ip_intro": "Click a heading to sort. New = first seen within 7 days. Failed attempts come from the Audit log; a red number means that address has never logged in successfully."
+  "logins.ip_intro": "Click a heading to sort. New = first seen within 7 days. Failed attempts come from the Audit log; a red number means that address has never logged in successfully.",
+  "dbbackup.title": "Database backup (weekly)",
+  "dbbackup.on": "Every week the database is copied to {remote}. The newest {keep} copies are kept; older ones are deleted automatically.",
+  "dbbackup.last_ok": "Last copy {time}: {file}. {n} copies in Jottacloud.",
+  "dbbackup.last_fail": "Last attempt {time} failed: {error}",
+  "dbbackup.never": "No database copy has been made yet. The first one is made at the next daily run.",
+  "dbbackup.run": "Copy the database now"
 }

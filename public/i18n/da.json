@@ -378,5 +378,11 @@
   "logins.s_longest": "Længste session",
   "logins.s_failed": "Mislykkede forsøg",
   "logins.s_method": "Mest brugte metode",
-  "logins.ip_intro": "Klik på en overskrift for at sortere. Ny = først set inden for 7 dage. Mislykkede forsøg kommer fra Audit log; et rødt tal betyder, at adressen aldrig er logget ind."
+  "logins.ip_intro": "Klik på en overskrift for at sortere. Ny = først set inden for 7 dage. Mislykkede forsøg kommer fra Audit log; et rødt tal betyder, at adressen aldrig er logget ind.",
+  "dbbackup.title": "Databasebackup (ugentlig)",
+  "dbbackup.on": "Hver uge kopieres databasen til {remote}. De nyeste {keep} kopier gemmes, ældre slettes automatisk.",
+  "dbbackup.last_ok": "Seneste kopi {time}: {file}. {n} kopier i Jottacloud.",
+  "dbbackup.last_fail": "Seneste forsøg {time} fejlede: {error}",
+  "dbbackup.never": "Der er endnu ikke lavet en databasekopi. Den første laves ved næste daglige kørsel.",
+  "dbbackup.run": "Kopiér databasen nu"
 }

@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.14.0
+
+- Weekly database backup to Jottacloud: a consistent gzipped copy of the database (`photobooth-YYYY-MM-DD.sqlite.gz`) is uploaded to its own folder `jotta:Photobooth-db` (`RCLONE_DB_REMOTE`) with the daily 07:50 run once a week (first copy at the first run; a failed attempt is retried the next day). Only the newest 15 copies are kept (`DB_BACKUP_KEEP`); older ones are deleted, but only after the new copy is confirmed in Jottacloud. A failed copy mails `ADMIN_EMAIL`/`BACKUP_ALERT_EMAIL`. About > Jottacloud backup shows the status and has a "Copy the database now" button.
+
 ## 0.13.0
 
 - About > Logins has two tabs. The new "IP overview" tab lists every IP address with number of logins (sortable), share, logins in the last 30 days, first/last seen, total and average time on site, number of devices and failed attempts (from the Audit log; addresses that only failed are included and marked red), with a "new" tag for addresses first seen within 7 days. Summary tiles: total logins, different IPs and places, logins in the last 7 days, average and longest session, failed attempts, most used method.

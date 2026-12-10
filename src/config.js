@@ -26,6 +26,10 @@ function loadConfig(env = process.env) {
     rclonePass: env.RCLONE_RC_PASS || 'change-me-backup',
     rcloneRemote: env.RCLONE_REMOTE || 'jotta:Photobooth',
     rcloneSrc: env.RCLONE_SRC || '/data/backup',
+    // weekly copy of the database to Jottacloud: its own folder (never inside the mirror folder, which is synced = emptied of strangers)
+    rcloneDbRemote: env.RCLONE_DB_REMOTE === undefined ? 'jotta:Photobooth-db' : env.RCLONE_DB_REMOTE,
+    rcloneDbSrc: env.RCLONE_DB_SRC || '/data/backup-db',
+    dbBackupKeep: Math.max(1, Math.min(104, parseInt(env.DB_BACKUP_KEEP, 10) || 15)),
     backupTime: env.BACKUP_TIME === undefined ? '07:50' : env.BACKUP_TIME,
     backupAlertEmail: env.BACKUP_ALERT_EMAIL || '',
     // "I'm still here" mail to the admin every HEARTBEAT_DAYS days (0 = off); also keeps the Brevo API key active

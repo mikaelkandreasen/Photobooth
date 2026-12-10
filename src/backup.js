@@ -4,6 +4,7 @@
 // (rclone's remote-control API). Also sends the owner mails: backup done (with counts) and
 // "your photos will be deleted" 10 days and 1 day before the retention period ends.
 const fs = require('node:fs');
+const zlib = require('node:zlib');
 const path = require('node:path');
 const { DAY } = require('./util');
 const { audit } = require('./db');
@@ -72,6 +73,67 @@ async function rcloneSync(cfg) {
 
 const fmtDate = (ms, lang) => new Date(ms).toLocaleDateString(lang === 'da' ? 'da-DK' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
 const wrap = (lines) => ({ text: lines.join('\n'), html: lines.map((l) => (l ? `<p>${esc(l)}</p>` : '')).join('') });
+
+const rc = async (cfg, cmd, body, timeoutMs = 10 * 60 * 1000) => {
+  const res = await fetch(`${cfg.rcloneUrl.replace(/\/+$/, '')}/${cmd}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', authorization: `Basic ${Buffer.from(`photobooth:${cfg.rclonePass}`).toString('base64')}` },
+    body: JSON.stringify(body), signal: AbortSignal.timeout(timeoutMs),
+  });
+  if (!res.ok) throw new Error(`rclone ${res.status}: ${(await res.text()).replace(/\s+/g, ' ').slice(0, 300)}`);
+  return res.json().catch(() => ({}));
+};
+
+// --- weekly database backup: a consistent copy (VACUUM INTO), gzipped, copied to its own Jottacloud folder.
+// Only the newest DB_BACKUP_KEEP (15) copies are kept there; older ones are deleted after a successful upload.
+const DB_FILE = /^photobooth-\d{4}-\d{2}-\d{2}\.sqlite\.gz$/;
+let dbRunning = false;
+const isDbRunning = () => dbRunning;
+
+async function runDbBackup({ db, cfg, now = Date.now() }) {
+  if (dbRunning) return { ok: false, error: 'already_running' };
+  dbRunning = true;
+  const summary = { at: now, ok: false, error: null, file: null, bytes: 0, remoteCount: 0, deleted: 0 };
+  const dir = path.join(cfg.dataDir, 'backup-db');
+  try {
+    if (!cfg.rcloneUrl || !cfg.rcloneDbRemote) throw new Error('not_configured');
+    fs.mkdirSync(dir, { recursive: true });
+    const name = `photobooth-${dayKey(now)}.sqlite.gz`;
+    const tmp = path.join(dir, `tmp-${process.pid}.sqlite`);
+    fs.rmSync(tmp, { force: true });
+    db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+    fs.writeFileSync(path.join(dir, name), zlib.gzipSync(fs.readFileSync(tmp), { level: 9 }));
+    fs.rmSync(tmp, { force: true });
+    summary.file = name; summary.bytes = fs.statSync(path.join(dir, name)).size;
+    await rc(cfg, 'sync/copy', { srcFs: cfg.rcloneDbSrc, dstFs: cfg.rcloneDbRemote, _async: false });
+    const list = async () => ((await rc(cfg, 'operations/list', { fs: cfg.rcloneDbRemote, remote: '' })).list || []).map((f) => f.Name).filter((n) => DB_FILE.test(n)).sort();
+    let names = await list();
+    if (!names.includes(name)) throw new Error('upload_not_found'); // never delete old copies unless the new one is really there
+    const old = names.slice(0, Math.max(0, names.length - cfg.dbBackupKeep));
+    for (const n of old) await rc(cfg, 'operations/deletefile', { fs: cfg.rcloneDbRemote, remote: n });
+    summary.deleted = old.length; summary.remoteCount = names.length - old.length;
+    // the local staging folder only keeps the two newest copies
+    const local = fs.readdirSync(dir).filter((n) => DB_FILE.test(n)).sort();
+    for (const n of local.slice(0, Math.max(0, local.length - 2))) fs.rmSync(path.join(dir, n), { force: true });
+    summary.ok = true;
+    audit(db, 'system', null, 'db_backup_ok', { file: name, bytes: summary.bytes, kept: summary.remoteCount, deleted: summary.deleted });
+  } catch (err) {
+    summary.error = err.message;
+    audit(db, 'system', null, 'db_backup_failed', { error: String(err.message).slice(0, 300) });
+    const to = cfg.backupAlertEmail || cfg.adminEmail;
+    if (err.message !== 'not_configured' && to) {
+      await send(db, cfg, to, { subject: 'Photobooth database backup failed', text: `The weekly database backup failed: ${err.message}`, html: `<p>The weekly database backup failed: ${esc(err.message)}</p>` }, 'db_backup_failed');
+    }
+  } finally {
+    dbRunning = false;
+    setSetting(db, 'dbbackup_last', JSON.stringify(summary));
+    if (summary.ok) setSetting(db, 'dbbackup_last_ok', now);
+  }
+  return summary;
+}
+
+// due when no successful copy exists yet, or the last one is a week old (a failed attempt is retried the next day)
+const dbBackupDue = (db, now = Date.now()) => { const last = Number(getSetting(db, 'dbbackup_last_ok') || 0); return !last || now - last >= 7 * DAY - 3600000; };
 
 function backupMail(ev, newCount, total, expires) {
   const da = ev.lang === 'da';
@@ -179,10 +241,11 @@ async function heartbeat({ db, cfg }, now = Date.now()) {
 }
 
 async function dailyJob(ctx) {
-  const out = { backup: null, notices: [], heartbeat: null };
+  const out = { backup: null, dbBackup: null, notices: [], heartbeat: null };
   out.heartbeat = await heartbeat(ctx);
   ctx.db.prepare('DELETE FROM admin_logins WHERE started_at < ?').run(Date.now() - 365 * DAY); // login history is kept for a year
   if (ctx.cfg.rcloneUrl) out.backup = await runBackup(ctx);
+  if (ctx.cfg.rcloneUrl && ctx.cfg.rcloneDbRemote && dbBackupDue(ctx.db)) out.dbBackup = await runDbBackup(ctx);
   out.notices = await expiryNotices(ctx);
   return out;
 }
@@ -203,4 +266,4 @@ function startScheduler({ db, cfg }) {
   return () => clearInterval(timer);
 }
 
-module.exports = { heartbeat, buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };
+module.exports = { runDbBackup, dbBackupDue, isDbRunning, heartbeat, buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };

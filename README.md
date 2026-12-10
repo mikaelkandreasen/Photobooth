@@ -191,6 +191,10 @@ About > Two-factor sign-in > Set up: scan the QR code with an authenticator app,
 - Lost phone: use a recovery code, or start the container once with `RESET_2FA=1`, sign in with the password, set it up again, then remove the variable.
 - The secret is stored in the database (so also in database backups); keep backups private.
 
+## Weekly database backup
+
+Once a week (with the daily run) the database is copied, gzipped, to `RCLONE_DB_REMOTE` (default `jotta:Photobooth-db`, a folder of its own: never put it inside the photo mirror folder, which is synced). The newest `DB_BACKUP_KEEP` copies (15) are kept and older ones deleted once the new copy is confirmed. Restore: gunzip the file and replace `photobooth.db` in the data volume while the app is stopped.
+
 ## Login history
 
 About > Logins lists every admin login: time, location, IP, method, browser and time on site. Location comes from Cloudflare's `CF-IPCountry` header (add the city with Cloudflare's "Add visitor location headers" managed transform); without a city the IP is looked up at ipwho.is, which sends the admin's IP to that service. Set `GEOIP_LOOKUP=0` to turn that off. Entries are deleted after a year.

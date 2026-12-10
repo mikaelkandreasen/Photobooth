@@ -68,8 +68,19 @@
         await renderBackup();
       } }, t('backup.run'))), h('p', { class: 'muted' }, t('backup.note')));
     }
+    if (st.configured && st.db && st.db.remote) {
+      const d = st.db;
+      nodes.push(h('h3', {}, t('dbbackup.title')), h('p', { class: 'ok' }, '✓ ' + t('dbbackup.on', { remote: d.remote, keep: d.keep })));
+      if (d.running) nodes.push(h('p', {}, t('backup.running')));
+      else if (d.last) nodes.push(h('p', { class: d.last.ok ? 'ok' : 'error' }, (d.last.ok ? '✓ ' : '✗ ') + (d.last.ok ? t('dbbackup.last_ok', { time: when(d.last.at), file: d.last.file, n: d.last.remoteCount }) : t('dbbackup.last_fail', { time: when(d.last.at), error: d.last.error }))));
+      else nodes.push(h('p', { class: 'muted' }, t('dbbackup.never')));
+      nodes.push(h('p', {}, h('button', { type: 'button', disabled: d.running, onclick: async () => {
+        try { await api('/api/backup/db/run', { method: 'POST', body: {} }); } catch (ex) { alert(errorText(ex)); }
+        await renderBackup();
+      } }, t('dbbackup.run'))));
+    }
     bk.replaceChildren(...nodes);
-    if (st.running) setTimeout(renderBackup, 3000);
+    if (st.running || (st.db && st.db.running)) setTimeout(renderBackup, 3000);
   }
   await renderBackup();
 

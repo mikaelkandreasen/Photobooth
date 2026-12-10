@@ -835,13 +835,21 @@ function createApp(overrides = {}) {
   // --- Jottacloud backup (nightly, see src/backup.js)
   route('GET', '/api/backup/status', ADMIN, ({ res }) => {
     let last = null; try { last = JSON.parse(backup.getSetting(db, 'backup_last') || 'null'); } catch { /* ignore */ }
-    U.sendJson(res, 200, { configured: !!cfg.rcloneUrl, remote: cfg.rcloneRemote, time: cfg.backupTime, running: backup.isRunning(), last });
+    let dbLast = null; try { dbLast = JSON.parse(backup.getSetting(db, 'dbbackup_last') || 'null'); } catch { /* ignore */ }
+    U.sendJson(res, 200, { configured: !!cfg.rcloneUrl, remote: cfg.rcloneRemote, time: cfg.backupTime, running: backup.isRunning(), last, db: { remote: cfg.rcloneDbRemote, keep: cfg.dbBackupKeep, running: backup.isDbRunning(), last: dbLast } });
   });
   route('POST', '/api/backup/run', ADMIN, ({ res, ip }) => {
     if (!cfg.rcloneUrl) throw U.httpError(409, 'backup_not_configured');
     if (backup.isRunning()) throw U.httpError(409, 'backup_running');
     audit(db, 'admin', ip, 'backup_started_manually');
     backup.runBackup({ db, cfg }).catch((err) => console.error('[backup]', err));
+    U.sendJson(res, 202, { started: true });
+  });
+  route('POST', '/api/backup/db/run', ADMIN, ({ res, ip }) => {
+    if (!cfg.rcloneUrl || !cfg.rcloneDbRemote) throw U.httpError(409, 'backup_not_configured');
+    if (backup.isDbRunning()) throw U.httpError(409, 'backup_running');
+    audit(db, 'admin', ip, 'db_backup_started_manually');
+    backup.runDbBackup({ db, cfg }).catch((err) => console.error('[backup]', err));
     U.sendJson(res, 202, { started: true });
   });
   route('GET', '/api/mail/dns', ADMIN, async ({ res }) => {
