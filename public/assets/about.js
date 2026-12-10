@@ -115,20 +115,36 @@
   }
   await renderTwofa();
 
-  main.replaceChildren(
-    h('h1', {}, t('about.title')),
-    h('div', { class: 'card' },
-      h('p', {}, h('strong', {}, `${t('about.version')}: `), `v${v.version}`),
-      h('p', {}, h('strong', {}, `${t('about.build')}: `), v.build)),
-    h('h2', {}, t('backup.title')), bk,
-    h('h2', {}, t('twofa.title')), tf,
-    h('h2', {}, t('about.mail')),
-    h('div', { class: 'card' },
+  // A short overview first; everything else sits behind headings in a collapsible side menu.
+  main.classList.add('wide');
+  const sections = [
+    ['overview', t('about.overview'), [
+      h('p', {}, t('about.description')),
+      h('div', { class: 'card' },
+        h('p', {}, h('strong', {}, `${t('about.latest')}: `), `v${v.version}`),
+        h('p', {}, h('strong', {}, `${t('about.build')}: `), v.build)),
+      h('p', { class: 'muted' }, h('a', { href: '#changelog' }, t('about.changelog')))]],
+    ['mail', t('about.mail'), [h('div', { class: 'card' },
       h('p', { class: mail.configured ? 'ok' : 'error' }, mail.configured ? t('about.mail_ok', { from: mail.from }) : t('about.mail_missing')),
-      form),
-    ...(deliver ? [h('h2', {}, t('about.dns')), deliver] : []),
-    ...(storage ? [h('h2', {}, t('about.system')), storage] : []),
-    h('h2', {}, t('about.changelog')),
-    h('pre', {}, log),
-  );
+      form)]],
+    ['dns', t('about.dns'), [deliver || h('p', { class: 'muted' }, t('about.dns_none'))]],
+    ['backup', t('backup.title'), [bk]],
+    ['system', t('about.system'), [storage || h('p', { class: 'muted' }, '–')]],
+    ['twofa', t('twofa.title'), [tf]],
+    ['changelog', t('about.changelog'), [h('pre', {}, log)]],
+  ];
+  const content = h('div', { class: 'aboutcontent' });
+  const side = h('nav', { class: 'sidenav', 'aria-label': t('about.sections') }, sections.map(([id, title]) => h('a', { href: `#${id}`, 'data-id': id }, title)));
+  const wrap = h('div', { class: 'aboutwrap' }, side, content);
+  const setCollapsed = (c) => { wrap.classList.toggle('collapsed', c); toggle.setAttribute('aria-expanded', String(!c)); PB.store.set('pb_about_menu', c ? '0' : '1'); };
+  const toggle = h('button', { type: 'button', class: 'sidetoggle', onclick: () => setCollapsed(!wrap.classList.contains('collapsed')) }, '☰ ' + t('about.sections'));
+  function show() {
+    const cur = sections.find(([id]) => id === location.hash.slice(1)) || sections[0];
+    content.replaceChildren(h('h2', {}, cur[1]), ...cur[2]);
+    for (const el of side.children) el.classList.toggle('active', el.dataset.id === cur[0]);
+  }
+  window.addEventListener('hashchange', show);
+  main.replaceChildren(h('h1', {}, t('about.title')), toggle, wrap);
+  setCollapsed(PB.store.get('pb_about_menu') === '0');
+  show();
 })();

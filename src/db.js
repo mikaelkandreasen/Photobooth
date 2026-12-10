@@ -120,6 +120,20 @@ const MIGRATIONS = [
       UPDATE events SET retention_days = 100 WHERE retention_days = 30;
     `,
   },
+  {
+    version: 10,
+    // archived events keep only a summary row (their photos, sessions and mail log are deleted)
+    sql: `CREATE TABLE archived_events (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      closed_at INTEGER,
+      archived_at INTEGER NOT NULL,
+      photo_count INTEGER NOT NULL DEFAULT 0,
+      email_count INTEGER NOT NULL DEFAULT 0,
+      owner_email TEXT NOT NULL DEFAULT '',
+      logo_file TEXT
+    );`,
+  },
 ];
 
 function migrate(db, file) {

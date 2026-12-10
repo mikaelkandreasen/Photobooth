@@ -87,12 +87,17 @@
 
   function showPairing() {
     setMode('pair');
+    let qr = '';
+    if (code) { try { qr = h('div', { class: 'qrbox' }, h('img', { src: QR.svgUri(`${location.origin}/c/${code}`), alt: '' }), h('p', {}, t('booth.pair.scan'))); } catch { /* skip */ } }
     stage.replaceChildren(
       h('h1', { class: 'big' }, t('booth.pair.title')),
-      h('p', {}, t('booth.pair.step1')),
-      h('p', { class: 'url' }, `${location.host}/c`),
-      h('p', {}, t('booth.pair.step2')),
-      h('div', { class: 'code' }, code || '······'),
+      h('div', { class: 'pairwrap' },
+        h('div', {},
+          h('p', {}, t('booth.pair.step1')),
+          h('p', { class: 'url' }, `${location.host}/c`),
+          h('p', {}, t('booth.pair.step2')),
+          h('div', { class: 'code' }, code || '······')),
+        qr),
       h('p', { class: 'muted' }, t('booth.pair.waiting')),
     );
   }

@@ -129,9 +129,9 @@
     dlg.showModal();
   }
 
-  async function remove(ev) {
-    if (!confirm(t('events.confirm_delete'))) return;
-    try { await api(`/api/events/${ev.id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); }
+  async function archive(ev) {
+    if (!confirm(t('events.confirm_archive', { name: ev.name }))) return;
+    try { await api(`/api/events/${ev.id}/archive`, { method: 'POST', body: {} }); load(); } catch (ex) { alert(errorText(ex)); }
   }
 
   async function load() {
@@ -142,7 +142,8 @@
     main.replaceChildren(
       h('div', { class: 'row between' },
         h('h1', {}, t('events.title')),
-        h('button', { class: 'primary', onclick: () => openDialog(null) }, t('events.new'))),
+        h('span', {}, h('a', { class: 'btn', href: '/archive' }, t('nav.archive')), ' ',
+        h('button', { class: 'primary', onclick: () => openDialog(null) }, t('events.new')))),
       list.length
         ? h('div', { class: 'card' }, h('table', {},
           h('tbody', {}, list.map((ev) => h('tr', {},
@@ -153,7 +154,7 @@
               h('a', { class: 'btn', href: `/gallery/${ev.id}` }, t('events.gallery')), ' ',
               h('a', { class: 'btn', href: `/report/${ev.id}` }, t('events.report')), ' ',
               h('button', { onclick: () => openDialog(ev) }, t('common.edit')), ' ',
-              h('button', { class: 'danger', onclick: () => remove(ev) }, t('common.delete'))))))))
+              h('button', { class: 'danger', onclick: () => archive(ev) }, t('events.archive'))))))))
         : h('p', { class: 'muted' }, t('events.empty')),
     );
   }

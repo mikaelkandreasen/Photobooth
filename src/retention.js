@@ -27,9 +27,9 @@ function deleteSession(db, dataDir, sessionId) {
   return photos.length;
 }
 
-function deleteEvent(db, dataDir, eventId) {
+function deleteEvent(db, dataDir, eventId, { keepLogo = false } = {}) {
   const ev = db.prepare('SELECT logo_file FROM events WHERE id = ?').get(eventId);
-  if (ev && ev.logo_file) {
+  if (ev && ev.logo_file && !keepLogo) {
     try { fs.unlinkSync(path.join(dataDir, 'logos', ev.logo_file)); } catch { /* already gone */ }
   }
   const sessions = db.prepare('SELECT id FROM sessions WHERE event_id = ?').all(eventId);
@@ -39,6 +39,19 @@ function deleteEvent(db, dataDir, eventId) {
   db.prepare('DELETE FROM events WHERE id = ?').run(eventId);
   fs.rmSync(path.join(dataDir, 'photos', eventId), { recursive: true, force: true });
   return { sessions: sessions.length, photos };
+}
+
+// Archiving = keep a small summary (name, close date, archive date, photos taken, different addresses mailed,
+// owner address, logo) and delete everything else of the event. The counts are those still stored when archiving.
+function archiveEvent(db, dataDir, eventId, now = Date.now()) {
+  const ev = db.prepare('SELECT * FROM events WHERE id = ?').get(eventId);
+  if (!ev) return null;
+  const photos = db.prepare('SELECT COUNT(*) AS n, MAX(created_at) AS last FROM photos WHERE event_id = ? AND web_path IS NOT NULL').get(eventId);
+  const emails = db.prepare("SELECT COUNT(DISTINCT lower(to_email)) AS n FROM email_log WHERE event_id = ? AND status = 'sent'").get(eventId).n;
+  const row = { id: ev.id, name: ev.name, closed_at: ev.ends_at || photos.last || ev.created_at, archived_at: now, photo_count: photos.n, email_count: emails, owner_email: ev.owner_email || '', logo_file: ev.logo_file || null };
+  db.prepare('INSERT INTO archived_events (id, name, closed_at, archived_at, photo_count, email_count, owner_email, logo_file) VALUES (@id, @name, @closed_at, @archived_at, @photo_count, @email_count, @owner_email, @logo_file)').run(row);
+  deleteEvent(db, dataDir, eventId, { keepLogo: true });
+  return row;
 }
 
 // Deletes everything older than each event's retention period. Runs at startup and hourly.
@@ -65,4 +78,4 @@ function purgeExpired({ db, dataDir, now = Date.now() }) {
   return { sessions, photos };
 }
 
-module.exports = { purgeExpired, deleteSession, deleteEvent };
+module.exports = { purgeExpired, deleteSession, deleteEvent, archiveEvent };

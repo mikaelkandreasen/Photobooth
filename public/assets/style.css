@@ -284,3 +284,20 @@ body.themed .decor .corner.bl, body.themed .decor .corner.br { bottom: 7vmin; }
 .themeopt span.n { display: block; margin-top: .25rem; line-height: 1.15; }
 .themeopt input:checked + .tsw { border-color: var(--gold-dark); outline: 3px solid var(--gold); outline-offset: 1px; }
 .themeopt input:focus-visible + .tsw { outline: 3px solid var(--navy); }
+
+/* wide pages (audit log, archive) and the About page with its collapsible section menu */
+main.wide { max-width: none; }
+main.wide .card { overflow-x: auto; }
+main.wide td code { white-space: pre-wrap; word-break: break-all; }
+.aboutwrap { display: flex; gap: 1.75rem; align-items: flex-start; }
+.sidenav { flex: 0 0 220px; position: sticky; top: 1rem; background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: .4rem; }
+.sidenav a { display: block; padding: .55rem .8rem; color: var(--navy); text-decoration: none; border-radius: var(--radius); font-weight: 500; }
+.sidenav a:hover { background: var(--stone); }
+.sidenav a.active { background: var(--navy); color: #fff; }
+.sidetoggle { margin-bottom: 1rem; }
+.aboutwrap.collapsed .sidenav { display: none; }
+.aboutcontent { flex: 1 1 auto; min-width: 0; max-width: 760px; }
+.aboutcontent > h2:first-child { margin-top: 0; }
+@media (max-width: 760px) { .aboutwrap { flex-direction: column; } .sidenav { flex-basis: auto; width: 100%; position: static; } }
+.booth .pairwrap { display: flex; flex-wrap: wrap; gap: 2.5rem; align-items: center; justify-content: center; text-align: center; }
+.booth .pairwrap .qrbox img { width: min(30vmin, 240px); height: min(30vmin, 240px); }

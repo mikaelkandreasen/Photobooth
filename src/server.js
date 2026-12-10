@@ -13,7 +13,7 @@ const os = require('node:os');
 const { makeAuth } = require('./auth');
 const { Hub } = require('./hub');
 const { buildMail, sendMail } = require('./mail');
-const { purgeExpired, deleteSession, deleteEvent } = require('./retention');
+const { purgeExpired, deleteSession, deleteEvent, archiveEvent } = require('./retention');
 const U = require('./util');
 const totp = require('./totp');
 const backup = require('./backup');
@@ -253,6 +253,7 @@ function createApp(overrides = {}) {
   route('GET', '/gallery/:id', adminPage('gallery.html'), null);
   route('GET', '/report/:id', adminPage('report.html'), null);
   route('GET', '/privacy', adminPage('privacy.html'), null);
+  route('GET', '/archive', adminPage('archive.html'), null);
   route('GET', '/audit', adminPage('audit.html'), null);
   route('GET', '/about', adminPage('about.html'), null);
   route('GET', '/c', page('camera.html'), null);
@@ -442,6 +443,24 @@ function createApp(overrides = {}) {
     if (!e) throw U.httpError(404, 'not_found');
     const counts = deleteEvent(db, cfg.dataDir, params.id);
     audit(db, 'admin', ip, 'event_deleted', { id: params.id, name: e.name, ...counts });
+    U.sendJson(res, 200, { ok: true });
+  });
+
+  // --- archive: an event is reduced to a summary row
+  const archiveOut = (a) => ({ id: a.id, name: a.name, closedAt: a.closed_at, archivedAt: a.archived_at, photoCount: a.photo_count, emailCount: a.email_count, ownerEmail: a.owner_email, logoUrl: a.logo_file ? `/event-logo/${a.logo_file}` : null });
+  route('POST', '/api/events/:id/archive', ADMIN, ({ res, params, ip }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    const a = archiveEvent(db, cfg.dataDir, params.id);
+    audit(db, 'admin', ip, 'event_archived', { id: a.id, name: a.name, photos: a.photo_count });
+    U.sendJson(res, 200, archiveOut(a));
+  });
+  route('GET', '/api/archive', ADMIN, ({ res }) => U.sendJson(res, 200, { events: rows('SELECT * FROM archived_events ORDER BY archived_at DESC').map(archiveOut) }));
+  route('DELETE', '/api/archive/:id', ADMIN, ({ res, params, ip }) => {
+    const a = row('SELECT * FROM archived_events WHERE id = ?', params.id);
+    if (!a) throw U.httpError(404, 'not_found');
+    run('DELETE FROM archived_events WHERE id = ?', params.id);
+    if (a.logo_file) { try { fs.unlinkSync(path.join(cfg.dataDir, 'logos', path.basename(a.logo_file))); } catch { /* already gone */ } }
+    audit(db, 'admin', ip, 'archive_entry_removed', { id: a.id, name: a.name });
     U.sendJson(res, 200, { ok: true });
   });
 

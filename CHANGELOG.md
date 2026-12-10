@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.9.0
+
+- Archive: events are archived instead of deleted. An archived event keeps only name, close date, archive date, photos taken, different addresses mailed and owner email (plus its logo); photos, sessions and the mail log are deleted. New Archive page lists them (logo next to the name). Migration v10 (backup `photobooth.db.bak-v9`).
+- About page: short description and latest version; everything else sits behind headings in a collapsible side menu (deep links such as `/about#backup`).
+- Audit log and archive use the full page width; long details wrap.
+- Booth: QR code on the "Connect a camera" screen that opens the camera page with the code filled in.
+
 ## 0.8.1
 
 - Mails to guests: the sender name is the event title; the address stays `MAIL_FROM_EMAIL` (default now `noreply@saem.dk`). The event owner's address is added at the bottom of the mail in parentheses.

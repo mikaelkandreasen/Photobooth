@@ -5,6 +5,7 @@
   await PB.initI18n();
   await PB.renderHeader();
   const main = document.getElementById('main');
+  main.classList.add('wide');
   const tbody = h('tbody', {});
   const more = h('button', { onclick: () => load() }, t('audit.more'));
   const empty = h('p', { class: 'muted', hidden: true }, t('audit.empty'));
