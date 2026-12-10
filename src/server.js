@@ -209,7 +209,7 @@ function createApp(overrides = {}) {
     let error = null;
     try {
       const r = await sendMail(cfg, {
-        to, ...mail,
+        to, ...mail, fromName: ev.name,
         attachments: attach ? photos.map((p) => ({ name: `photo-${p.idx}.jpg`, content: fs.readFileSync(photoAbs(p.web_path)) })) : [],
       });
       status = r.status;

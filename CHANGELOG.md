@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.8.1
+
+- Mails to guests: the sender name is the event title; the address stays `MAIL_FROM_EMAIL` (default now `noreply@saem.dk`). The event owner's address is added at the bottom of the mail in parentheses.
+
 ## 0.8.0
 
 - Nightly Jottacloud backup (07:50): the ORIGINAL photos are mirrored through an rclone sidecar, one folder per event. The mirror follows deletions, so expired or privacy-deleted photos also leave Jottacloud. About page shows status and has "Run backup now".

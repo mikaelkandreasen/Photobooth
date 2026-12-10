@@ -19,7 +19,7 @@ services:
       RETENTION_DAYS: ${RETENTION_DAYS:-100}
       DEFAULT_LANG: ${DEFAULT_LANG:-en}
       BREVO_API_KEY: ${BREVO_API_KEY:-}
-      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-}
+      MAIL_FROM_EMAIL: ${MAIL_FROM_EMAIL:-noreply@saem.dk}
       MAIL_FROM_NAME: ${MAIL_FROM_NAME:-Photobooth}
       TZ: ${TZ:-Europe/Copenhagen}
       # Jottacloud backup (needs the rclone service below; leave RCLONE_URL empty to switch the backup off)

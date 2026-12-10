@@ -65,3 +65,15 @@ test('buildMail shows the event logo only when a logo URL is given and uses SAEM
   assert.match(withLogo.html, /<img src="https:\/\/p\.test\/event-logo\/a\.png"/);
   assert.match(withLogo.html, /#33445E/);
 });
+
+test('guest mail: sender name is the event title and the owner address is at the bottom in parentheses', async () => {
+  const m = buildMail({ event: { name: 'Kobberbryllup', owner_email: 'ejer@example.dk', email_subject: '', email_body: '' }, lang: 'da', retentionDays: 100, links: [], logoUrl: null });
+  assert.ok(m.text.trimEnd().endsWith('(ejer@example.dk)'));
+  assert.match(m.html, /\(ejer@example\.dk\)<\/p><\/div>$/);
+  const none = buildMail({ event: { name: 'X', owner_email: '' }, lang: 'en', retentionDays: 100, links: [], logoUrl: null });
+  assert.ok(!none.text.includes('()'));
+  const realFetch = global.fetch; let body;
+  global.fetch = async (u, init) => { body = JSON.parse(init.body); return { ok: true, text: async () => '' }; };
+  try { await sendMail(cfg, { to: 'g@x.dk', subject: 's', text: 't', html: 'h', fromName: 'Kobberbryllup' }); } finally { global.fetch = realFetch; }
+  assert.deepEqual(body.sender, { name: 'Kobberbryllup', email: 'booth@example.test' });
+});

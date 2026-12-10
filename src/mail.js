@@ -41,6 +41,12 @@ function buildMail({ event, lang, retentionDays, links, logoUrl }) {
   }
   textParts.push(retention);
   htmlParts.push(`<p style="color:#5A6B85;font-size:13px">${escapeHtml(retention)}</p>`);
+  // The sender is a no-reply address, so the event owner's address goes at the bottom in parentheses.
+  const owner = String(event.owner_email || '').trim();
+  if (owner) {
+    textParts.push(`(${owner})`);
+    htmlParts.push(`<p style="color:#5A6B85;font-size:13px">(${escapeHtml(owner)})</p>`);
+  }
   // Arial for mail, colours from the SAEM palette (slate text, muted footer).
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:15px;line-height:1.6;color:#33445E">${htmlParts.join('')}</div>`;
   return { subject, text: textParts.join('\n\n'), html };
@@ -49,10 +55,10 @@ function buildMail({ event, lang, retentionDays, links, logoUrl }) {
 // Sends a transactional email through Brevo (https://developers.brevo.com).
 // Without BREVO_API_KEY / MAIL_FROM_EMAIL nothing is sent and { status: 'skipped' } is returned,
 // which keeps local development simple.
-async function sendMail(cfg, { to, subject, text, html, attachments }) {
+async function sendMail(cfg, { to, subject, text, html, attachments, fromName }) {
   if (!cfg.brevoApiKey || !cfg.mailFromEmail) return { status: 'skipped' };
   const payload = {
-    sender: { name: cfg.mailFromName, email: cfg.mailFromEmail },
+    sender: { name: fromName || cfg.mailFromName, email: cfg.mailFromEmail }, // fromName: the event title for guest mails
     to: [{ email: to }],
     subject,
     htmlContent: html,
