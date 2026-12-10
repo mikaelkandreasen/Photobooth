@@ -341,5 +341,6 @@
   "logins.active_now": "Active",
   "logins.end_logout": "Logged out",
   "logins.end_booth": "Left for booth",
-  "logins.end_timeout": "Ended (no activity)"
+  "logins.end_timeout": "Ended (no activity)",
+  "booth.fullscreen_exit": "Exit fullscreen"
 }

@@ -303,3 +303,8 @@ main.wide td code { white-space: pre-wrap; word-break: break-all; }
 .booth .pairwrap .qrbox img { width: min(30vmin, 240px); height: min(30vmin, 240px); }
 .aboutcontent.widecontent { max-width: none; }
 .aboutcontent td code { white-space: nowrap; }
+
+/* gallery on top of the booth page (keeps fullscreen); the top bar and the shoot button stay above it */
+.galleryov { position: fixed; inset: 0; z-index: 4; overflow: auto; background: var(--b-bg); background-image: linear-gradient(160deg, var(--b-bg), var(--b-bg2)); }
+.galleryov .gstage { padding-top: 5.5rem; }
+body.isfs #adm { display: none; }

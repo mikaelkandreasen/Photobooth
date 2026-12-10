@@ -22,7 +22,7 @@
   const galBtn = document.getElementById('gal');
   Themes.apply(event.theme, { top: '4.4rem' });
   document.getElementById('adm').href = `/login?next=%2Fadmin&back=${encodeURIComponent(`/booth/${eventId}`)}`; // lets a mistaken tap return to the booth
-  galBtn.href = `/booth/${eventId}/gallery`;
+  galBtn.href = `/booth/${eventId}/gallery`; // fallback; a normal click opens the in-page overlay instead
   galBtn.hidden = !event.boothGallery;
   document.getElementById('logo').src = event.logoUrl || '/brand/SAEM_logo_reverse.svg';
 
@@ -48,6 +48,7 @@
   homeBtn.addEventListener('click', () => { if (mode === 'result') showReady(); });
   // The round camera button is always on screen: from the ready or result screen it starts a new photo.
   shoot.addEventListener('click', () => {
+    if (typeof closeGallery === 'function') closeGallery();
     if (mode === 'result') showReady();
     if (mode === 'ready') runSession();
   });
@@ -57,9 +58,67 @@
   const previewImg = h('img', { class: 'preview', alt: '', hidden: true });
   const overlay = h('div', { class: 'overlay' });
 
-  document.getElementById('fs').addEventListener('click', () => {
+  // Fullscreen stays on until it is switched off here (or with Esc): the gallery opens on top of the booth in this
+  // same page, because opening another page would end fullscreen. The Admin button is hidden while fullscreen.
+  const fsBtn = document.getElementById('fs');
+  fsBtn.addEventListener('click', () => {
     if (document.fullscreenElement) document.exitFullscreen();
     else document.documentElement.requestFullscreen?.();
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const on = !!document.fullscreenElement;
+    document.body.classList.toggle('isfs', on);
+    fsBtn.textContent = on ? t('booth.fullscreen_exit') : t('booth.fullscreen');
+  });
+
+  // --- gallery overlay (same page, so fullscreen is kept)
+  let galleryLayer = null;
+  let lightbox = null;
+  const closeGallery = () => {
+    if (galleryLayer) { galleryLayer.remove(); galleryLayer = null; }
+    if (lightbox) { lightbox.remove(); lightbox = null; }
+    galBtn.textContent = t('booth.gallery');
+    galBtn.classList.remove('primary');
+  };
+  async function openGallery() {
+    if (galleryLayer) { closeGallery(); return; }
+    let data;
+    try { data = await api(`/api/events/${eventId}/booth-gallery`); } catch (ex) { alert(errorText(ex)); return; }
+    galBtn.textContent = t('booth.back_to_booth');
+    galBtn.classList.add('primary');
+    const photos = data.photos;
+    let cur = 0;
+    const lbimg = h('img', { alt: '' });
+    lightbox = h('div', { class: 'lightbox' }, lbimg);
+    const src = (i) => `/api/photos/${photos[i].id}/web`;
+    const show = (i) => { cur = (i + photos.length) % photos.length; lbimg.src = src(cur); lightbox.hidden = false; };
+    const hide = () => { lightbox.hidden = true; lbimg.removeAttribute('src'); };
+    lightbox.hidden = true;
+    lightbox.append(
+      h('button', { type: 'button', class: 'lbclose', 'aria-label': 'Close', onclick: hide }, '×'),
+      h('button', { type: 'button', class: 'lbnav prev', 'aria-label': 'Previous', onclick: (e) => { e.stopPropagation(); show(cur - 1); } }, '‹'),
+      h('button', { type: 'button', class: 'lbnav next', 'aria-label': 'Next', onclick: (e) => { e.stopPropagation(); show(cur + 1); } }, '›'));
+    lightbox.addEventListener('click', hide);
+    let x0 = null;
+    lightbox.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    lightbox.addEventListener('touchend', (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 60) show(cur + (dx < 0 ? 1 : -1));
+    });
+    galleryLayer = h('div', { class: 'galleryov' }, h('div', { class: 'gstage' },
+      h('h1', {}, t('booth.gallery')),
+      photos.length
+        ? h('div', { class: 'ggrid' }, photos.map((p, i) => h('button', { type: 'button', class: 'gthumb', onclick: () => show(i), 'aria-label': String(i + 1) }, h('img', { src: src(i), loading: 'lazy', alt: '' }))))
+        : h('p', { class: 'muted' }, t('gallery.empty'))));
+    document.body.append(galleryLayer, lightbox);
+  }
+  galBtn.addEventListener('click', (e) => { e.preventDefault(); openGallery(); });
+  document.addEventListener('keydown', (e) => {
+    if (!lightbox || lightbox.hidden) return;
+    if (e.key === 'Escape') lightbox.click();
+    else if (e.key === 'ArrowLeft') lightbox.querySelector('.prev').click();
+    else if (e.key === 'ArrowRight') lightbox.querySelector('.next').click();
   });
   try { navigator.wakeLock?.request('screen'); } catch { /* optional */ }
 

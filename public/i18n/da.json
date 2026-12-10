@@ -341,5 +341,6 @@
   "logins.active_now": "Aktiv",
   "logins.end_logout": "Logget ud",
   "logins.end_booth": "Gik til booth",
-  "logins.end_timeout": "Afsluttet (ingen aktivitet)"
+  "logins.end_timeout": "Afsluttet (ingen aktivitet)",
+  "booth.fullscreen_exit": "Afslut fuld skærm"
 }
