@@ -114,6 +114,76 @@
     document.body.append(galleryLayer, lightbox);
   }
   galBtn.addEventListener('click', (e) => { e.preventDefault(); openGallery(); });
+
+  // --- pause screen: after 3 minutes without touch the booth shows the event's photos (if the gallery is on for this
+  // event), the time and the date. The photo changes every 45 s; a tap on the photo goes back to taking pictures.
+  const qs = new URLSearchParams(location.search);
+  const SAVER_IDLE_MS = (Number(qs.get('saveridle')) || 180) * 1000;
+  const SAVER_SLIDE_MS = (Number(qs.get('saverslide')) || 45) * 1000;
+  let saver = null;
+  let saverTimer = null;
+  function armSaver() {
+    clearTimeout(saverTimer);
+    if (!saver) saverTimer = setTimeout(startSaver, SAVER_IDLE_MS);
+  }
+  ['pointerdown', 'keydown', 'wheel', 'input'].forEach((ev) => document.addEventListener(ev, () => { if (!saver) armSaver(); }, true));
+  async function startSaver() {
+    if (saver) return;
+    if (mode === 'run') { armSaver(); return; } // never during a photo session
+    let photos = [];
+    if (event.boothGallery) { try { photos = (await api(`/api/events/${eventId}/booth-gallery`)).photos; } catch { /* clock only */ } }
+    if (saver || mode === 'run') return;
+    closeGallery();
+    const lang = PB.getLang() === 'da' ? 'da-DK' : 'en-GB';
+    const clock = h('div', { class: 'sv-time' });
+    const date = h('div', { class: 'sv-date' });
+    const tick = () => {
+      const d = new Date();
+      clock.textContent = d.toLocaleTimeString(lang, { hour: '2-digit', minute: '2-digit' });
+      date.textContent = d.toLocaleDateString(lang, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    };
+    tick();
+    const clockTimer = setInterval(tick, 5000);
+    let cur = photos.length ? Math.floor(Math.random() * photos.length) : 0;
+    let rot = 0;
+    let slideTimer = null;
+    const img = h('img', { class: 'sv-img', alt: '' });
+    const frame = h('div', { class: 'sv-frame' }, img);
+    const setRot = (r) => { rot = ((r % 360) + 360) % 360; img.className = `sv-img r${rot}`; };
+    const show = (i) => {
+      if (!photos.length) return;
+      cur = (i + photos.length) % photos.length;
+      setRot(0);
+      img.style.opacity = '0';
+      img.onload = () => { img.style.opacity = '1'; };
+      img.src = `/api/photos/${photos[cur].id}/web`;
+    };
+    const restart = () => { clearTimeout(slideTimer); if (photos.length > 1) slideTimer = setTimeout(() => { show(cur + 1); restart(); }, SAVER_SLIDE_MS); };
+    const stop = (fn) => (e) => { e.stopPropagation(); fn(); restart(); };
+    const exit = () => {
+      clearTimeout(slideTimer); clearInterval(clockTimer);
+      document.removeEventListener('keydown', onKey, true);
+      saver.remove(); saver = null; armSaver();
+    };
+    const onKey = (e) => {
+      if (e.key === 'ArrowLeft') show(cur - 1); else if (e.key === 'ArrowRight') show(cur + 1); else { exit(); return; }
+      restart(); e.preventDefault(); e.stopPropagation();
+    };
+    const nav = (cls, label, txt, fn) => h('button', { type: 'button', class: cls, 'aria-label': label, onclick: stop(fn) }, txt);
+    saver = h('div', { class: 'saver', onclick: exit },
+      h('div', { class: 'sv-head' }, clock, date),
+      photos.length ? frame : h('img', { class: 'sv-logo', src: event.logoUrl || '/brand/SAEM_logo_reverse.svg', alt: '' }),
+      photos.length > 1 ? nav('sv-nav prev', t('booth.saver_prev'), '‹', () => show(cur - 1)) : '',
+      photos.length > 1 ? nav('sv-nav next', t('booth.saver_next'), '›', () => show(cur + 1)) : '',
+      photos.length ? h('div', { class: 'sv-rot' },
+        nav('', t('booth.saver_rotate_left'), '↶', () => setRot(rot - 90)),
+        nav('', t('booth.saver_rotate_right'), '↷', () => setRot(rot + 90))) : '',
+      h('div', { class: 'sv-hint' }, t('booth.saver_hint')));
+    document.body.append(saver);
+    document.addEventListener('keydown', onKey, true);
+    show(cur); restart();
+  }
+  armSaver();
   document.addEventListener('keydown', (e) => {
     if (!lightbox || lightbox.hidden) return;
     if (e.key === 'Escape') lightbox.click();

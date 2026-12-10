@@ -342,5 +342,10 @@
   "logins.end_logout": "Logget ud",
   "logins.end_booth": "Gik til booth",
   "logins.end_timeout": "Afsluttet (ingen aktivitet)",
-  "booth.fullscreen_exit": "Afslut fuld skærm"
+  "booth.fullscreen_exit": "Afslut fuld skærm",
+  "booth.saver_hint": "Tryk på billedet for at tage billeder",
+  "booth.saver_prev": "Forrige billede",
+  "booth.saver_next": "Næste billede",
+  "booth.saver_rotate_left": "Roter til venstre",
+  "booth.saver_rotate_right": "Roter til højre"
 }

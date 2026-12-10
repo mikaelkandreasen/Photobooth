@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.12.0
+
+- Booth pause screen: after 3 minutes without touch the booth shows the event's photos (only if the gallery is on for the event, otherwise just the logo), the time and the date. The photo changes every 45 seconds; previous/next buttons and two small rotate buttons (left/right) in the corner; a tap on the photo (or any key) goes back to taking pictures. It never starts during a photo session.
+
 ## 0.11.1
 
 - Booth: the gallery now opens on top of the booth in the same page, so fullscreen is kept until you switch it off yourself (a new page always ended fullscreen). The Admin button is hidden while fullscreen, and the Fullscreen button reads "Exit fullscreen".

@@ -342,5 +342,10 @@
   "logins.end_logout": "Logged out",
   "logins.end_booth": "Left for booth",
   "logins.end_timeout": "Ended (no activity)",
-  "booth.fullscreen_exit": "Exit fullscreen"
+  "booth.fullscreen_exit": "Exit fullscreen",
+  "booth.saver_hint": "Tap the photo to take pictures",
+  "booth.saver_prev": "Previous photo",
+  "booth.saver_next": "Next photo",
+  "booth.saver_rotate_left": "Rotate left",
+  "booth.saver_rotate_right": "Rotate right"
 }
