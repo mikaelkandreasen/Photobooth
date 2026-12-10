@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.9.1
+
+- Failed mail sending now answers HTTP 424 instead of 502. Cloudflare replaces origin 502 answers with its own error page, so guests only saw "Something went wrong" instead of "The email could not be sent", and the reason was lost in the About test mail. The reason is in the Audit log (`email_failed`).
+
 ## 0.9.0
 
 - Archive: events are archived instead of deleted. An archived event keeps only name, close date, archive date, photos taken, different addresses mailed and owner email (plus its logo); photos, sessions and the mail log are deleted. New Archive page lists them (logo next to the name). Migration v10 (backup `photobooth.db.bak-v9`).

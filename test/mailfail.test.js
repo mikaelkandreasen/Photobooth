@@ -42,7 +42,7 @@ test('test mail: Brevo errors are shown to the admin, scrubbed, and audited', as
     return realFetch(url, init);
   };
   const r = await call('POST', '/api/mail/test', { to: 'guest@example.test' });
-  assert.equal(r.status, 502);
+  assert.equal(r.status, 424);
   assert.equal(r.json.error, 'mail_failed');
   assert.match(r.json.detail, /Brevo 401/);
   assert.ok(!r.text.includes('SECRET') && !r.text.includes('guest@example.test'));

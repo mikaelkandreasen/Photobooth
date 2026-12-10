@@ -623,7 +623,7 @@ function createApp(overrides = {}) {
     mailLimiter.record(ip);
     const r = await deliverMail({ ev: booth, sessionId: s.id, to, lang: b.lang === 'da' ? 'da' : booth.lang, ip, actor: 'guest' });
     const status = r.status;
-    if (status === 'failed') throw U.httpError(502, 'mail_failed');
+    if (status === 'failed') throw U.httpError(424, 'mail_failed');
     U.sendJson(res, 200, { ok: true, status });
   });
 
@@ -662,7 +662,7 @@ function createApp(overrides = {}) {
       const detail = scrub(err.message, to).slice(0, 400);
       console.error('[mail] test failed:', detail);
       audit(db, 'admin', ip, 'mail_test', { status: 'failed', error: detail });
-      U.sendJson(res, 502, { error: 'mail_failed', detail });
+      U.sendJson(res, 424, { error: 'mail_failed', detail });
     }
   });
 
@@ -676,7 +676,7 @@ function createApp(overrides = {}) {
     mailLimiter.record(ip);
     const ev = row('SELECT * FROM events WHERE id = ?', s.event_id);
     const r = await deliverMail({ ev, sessionId: s.id, to, lang: ev.lang, ip, actor: 'admin' });
-    if (r.status === 'failed') { U.sendJson(res, 502, { error: 'mail_failed', detail: r.error }); return; }
+    if (r.status === 'failed') { U.sendJson(res, 424, { error: 'mail_failed', detail: r.error }); return; }
     U.sendJson(res, 200, { ok: true, status: r.status });
   });
 
