@@ -386,6 +386,26 @@ function createApp(overrides = {}) {
     U.sendJson(res, 200, { saver: saverTimes(), limits: SAVER_LIMITS });
   });
 
+  // Overview per IP address: how often, from where, for how long, and failed attempts (from the audit log)
+  route('GET', '/api/logins/stats', ADMIN, ({ res }) => {
+    const now = Date.now();
+    const dur = 'MAX(0, COALESCE(ended_at, last_seen_at) - started_at)';
+    const ips = rows(`SELECT ip, COUNT(*) AS logins, MIN(started_at) AS first_at, MAX(started_at) AS last_at, SUM(${dur}) AS total_ms, MAX(${dur}) AS longest_ms,
+        COUNT(DISTINCT user_agent) AS devices, SUM(started_at > ?) AS last30,
+        GROUP_CONCAT(DISTINCT method) AS methods, MAX(country) AS country, MAX(city) AS city
+      FROM admin_logins GROUP BY ip`, now - 30 * 86400000);
+    const failed = new Map(rows("SELECT ip, COUNT(*) AS n, MAX(ts) AS last FROM audit_log WHERE action IN ('login_failed', 'login_2fa_failed') AND ip IS NOT NULL GROUP BY ip").map((f) => [f.ip, f]));
+    const out = ips.map((r) => {
+      const f = failed.get(r.ip); failed.delete(r.ip);
+      return { ip: r.ip, country: r.country, city: r.city, logins: r.logins, firstAt: r.first_at, lastAt: r.last_at, totalMs: r.total_ms, avgMs: Math.round(r.total_ms / r.logins), longestMs: r.longest_ms,
+        devices: r.devices, last30: r.last30, methods: String(r.methods || '').split(',').filter(Boolean), failed: f ? f.n : 0, lastFailedAt: f ? f.last : null };
+    });
+    // addresses that only ever failed to log in
+    for (const [ip, f] of failed) out.push({ ip, country: null, city: null, logins: 0, firstAt: null, lastAt: null, totalMs: 0, avgMs: 0, longestMs: 0, devices: 0, last30: 0, methods: [], failed: f.n, lastFailedAt: f.last });
+    const tot = row(`SELECT COUNT(*) AS n, COALESCE(AVG(${dur}), 0) AS avg_ms, COALESCE(MAX(${dur}), 0) AS max_ms, COALESCE(SUM(started_at > ?), 0) AS d7, COUNT(DISTINCT country || '|' || COALESCE(city, '')) AS places FROM admin_logins`, now - 7 * 86400000);
+    const methods = Object.fromEntries(rows('SELECT method, COUNT(*) AS n FROM admin_logins GROUP BY method').map((m) => [m.method, m.n]));
+    U.sendJson(res, 200, { summary: { logins: tot.n, ips: ips.length, places: tot.places, avgMs: Math.round(tot.avg_ms), longestMs: tot.max_ms, last7: tot.d7, failed: rows("SELECT COUNT(*) AS n FROM audit_log WHERE action IN ('login_failed', 'login_2fa_failed')")[0].n, methods }, ips: out });
+  });
   route('GET', '/api/logins', ADMIN, ({ res, admin }) => {
     const list = rows('SELECT * FROM admin_logins ORDER BY started_at DESC LIMIT 200').map((l) => ({
       startedAt: l.started_at, lastSeenAt: l.last_seen_at, endedAt: l.ended_at, endReason: l.end_reason, ip: l.ip, method: l.method,

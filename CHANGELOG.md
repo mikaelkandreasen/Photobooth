@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.13.0
+
+- About > Logins has two tabs. The new "IP overview" tab lists every IP address with number of logins (sortable), share, logins in the last 30 days, first/last seen, total and average time on site, number of devices and failed attempts (from the Audit log; addresses that only failed are included and marked red), with a "new" tag for addresses first seen within 7 days. Summary tiles: total logins, different IPs and places, logins in the last 7 days, average and longest session, failed attempts, most used method.
+
 ## 0.12.1
 
 - About > Settings: the pause screen times (start after 10–3600 s without touch, change photo every 5–600 s) are set once for the whole photobooth, not per event. Defaults 180 s and 45 s. Booth screens pick the values up when they reload.

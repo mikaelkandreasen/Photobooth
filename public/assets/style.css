@@ -326,3 +326,13 @@ body.isfs #adm { display: none; }
 .sv-rot { position: absolute; right: 1rem; bottom: max(1rem, env(safe-area-inset-bottom)); display: flex; gap: .5rem; z-index: 3; }
 .sv-rot button { position: static; width: 42px; height: 42px; min-height: 42px; font-size: 1.3rem; line-height: 1; }
 .sv-hint { position: absolute; bottom: max(1.1rem, env(safe-area-inset-bottom)); left: 0; right: 0; text-align: center; font-size: 1.05rem; opacity: .85; pointer-events: none; text-shadow: 0 2px 10px rgba(0,0,0,.8); }
+
+/* tabs and statistics on the Logins page */
+.tabs { display: flex; gap: .4rem; margin-bottom: 1rem; border-bottom: 1px solid var(--line); }
+.tabs .tab { background: transparent; border: 0; border-bottom: 3px solid transparent; border-radius: 0; color: var(--navy); font-weight: 500; padding: .5rem .9rem; min-height: 0; cursor: pointer; }
+.tabs .tab.active { border-bottom-color: var(--gold); font-weight: 700; }
+.statrow { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: .6rem; margin-bottom: 1rem; }
+.stat { background: var(--stone); border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem .8rem; }
+.statv { font-size: 1.35rem; font-weight: 600; color: var(--navy); }
+th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+td .pill { margin-left: .4rem; font-size: .7rem; }

@@ -42,3 +42,17 @@ test('login history needs the admin login, and a forged cookie is not accepted',
   assert.equal((await fetch(`${base}/api/logins`)).status, 401);
   assert.equal((await fetch(`${base}/api/logins`, { headers: { cookie: 'pb_admin=abc.9999999999999.sig' } })).status, 401);
 });
+
+test('IP overview counts logins and failed attempts per address', async () => {
+  const fail = (ip) => fetch(`${base}/api/login`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'cf-connecting-ip': ip }, body: JSON.stringify({ password: 'wrong' }) });
+  const c = await login({ 'cf-connecting-ip': '198.51.100.9' });
+  await login({ 'cf-connecting-ip': '198.51.100.9' });
+  await fail('198.51.100.9'); await fail('192.0.2.66'); await fail('192.0.2.66');
+  const st = (await (await fetch(`${base}/api/logins/stats`, { headers: { cookie: c } })).json());
+  const nine = st.ips.find((r) => r.ip === '198.51.100.9');
+  assert.deepEqual([nine.logins, nine.failed], [2, 1]);
+  const bad = st.ips.find((r) => r.ip === '192.0.2.66');
+  assert.deepEqual([bad.logins, bad.failed], [0, 2]);
+  assert.ok(st.summary.logins >= 3 && st.summary.ips >= 2 && st.summary.failed >= 3);
+  assert.equal((await fetch(`${base}/api/logins/stats`)).status, 401);
+});

@@ -97,16 +97,62 @@
       return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
     };
     const status = (l) => (l.current ? t('logins.active_now') : l.endedAt ? t(`logins.end_${l.endReason === 'booth' ? 'booth' : 'logout'}`) : (Date.now() - l.lastSeenAt < 5 * 60000 ? t('logins.active_now') : t('logins.end_timeout')));
-    if (!data) lg.append(h('p', { class: 'error' }, t('common.error')));
-    else if (!data.logins.length) lg.append(h('p', { class: 'muted' }, t('logins.empty')));
+    const logTab = h('div', {});
+    if (!data) logTab.append(h('p', { class: 'error' }, t('common.error')));
+    else if (!data.logins.length) logTab.append(h('p', { class: 'muted' }, t('logins.empty')));
     else {
-      lg.append(h('p', { class: 'muted' }, t('logins.intro')), h('div', { style: 'overflow-x:auto' }, h('table', {},
+      logTab.append(h('p', { class: 'muted' }, t('logins.intro')), h('div', { style: 'overflow-x:auto' }, h('table', {},
         h('thead', {}, h('tr', {}, ['logins.time', 'logins.location', 'logins.ip', 'logins.method', 'logins.device', 'logins.duration', 'logins.status'].map((k) => h('th', {}, t(k))))),
         h('tbody', {}, data.logins.map((l) => h('tr', {},
           h('td', {}, PB.fmtTime(l.startedAt)), h('td', {}, place(l)), h('td', {}, h('code', {}, l.ip || '–')),
           h('td', {}, t(`logins.m_${l.method.replace('+', '_')}`)), h('td', {}, device(l.userAgent)),
           h('td', {}, dur((l.endedAt || l.lastSeenAt) - l.startedAt)), h('td', {}, status(l))))))));
     }
+
+    // Tab 2: overview per IP address, sortable
+    const ipTab = h('div', { hidden: true });
+    let ipLoaded = false;
+    async function loadIps() {
+      ipLoaded = true;
+      const st = await api('/api/logins/stats').catch(() => null);
+      if (!st) { ipTab.append(h('p', { class: 'error' }, t('common.error'))); return; }
+      const S = st.summary;
+      const stat = (label, value) => h('div', { class: 'stat' }, h('div', { class: 'statv' }, String(value)), h('div', { class: 'muted' }, label));
+      const topMethod = Object.entries(S.methods).sort((a, b) => b[1] - a[1])[0];
+      const cols = [
+        ['ip', 'logins.ip', (r) => r.ip], ['place', 'logins.location', (r) => place(r)], ['logins', 'logins.count', (r) => r.logins], ['share', 'logins.share', (r) => r.logins],
+        ['last30', 'logins.last30', (r) => r.last30], ['first', 'logins.first', (r) => r.firstAt || 0], ['last', 'logins.last', (r) => r.lastAt || 0],
+        ['total', 'logins.total_time', (r) => r.totalMs], ['avg', 'logins.avg_time', (r) => r.avgMs], ['devices', 'logins.devices', (r) => r.devices], ['failed', 'logins.failed', (r) => r.failed],
+      ];
+      let sortKey = 'logins'; let dir = -1;
+      const tbody = h('tbody');
+      const head = h('tr');
+      const draw = () => {
+        const c = cols.find((x) => x[0] === sortKey)[2];
+        const sorted = [...st.ips].sort((a, b) => { const x = c(a); const y = c(b); return (typeof x === 'string' ? x.localeCompare(y) : x - y) * dir || b.logins - a.logins; });
+        head.replaceChildren(...cols.map(([k, label]) => h('th', { class: 'sortable', onclick: () => { dir = sortKey === k ? -dir : (k === 'ip' || k === 'place' ? 1 : -1); sortKey = k; draw(); } }, t(label) + (sortKey === k ? (dir > 0 ? ' ▲' : ' ▼') : ''))));
+        tbody.replaceChildren(...sorted.map((r) => h('tr', {},
+          h('td', { style: 'white-space:nowrap' }, h('code', {}, r.ip || '–'), (r.firstAt && Date.now() - r.firstAt < 7 * 86400000) ? h('span', { class: 'pill' }, t('logins.new')) : ''),
+          h('td', {}, place(r)), h('td', {}, String(r.logins)), h('td', {}, S.logins ? `${Math.round((r.logins / S.logins) * 100)} %` : '–'), h('td', {}, String(r.last30)),
+          h('td', {}, r.firstAt ? PB.fmtTime(r.firstAt) : '–'), h('td', {}, r.lastAt ? PB.fmtTime(r.lastAt) : '–'),
+          h('td', {}, r.logins ? dur(r.totalMs) : '–'), h('td', {}, r.logins ? dur(r.avgMs) : '–'), h('td', {}, String(r.devices)),
+          h('td', { class: r.failed && !r.logins ? 'error' : '' }, r.failed ? `${r.failed}${r.lastFailedAt ? ` (${PB.fmtTime(r.lastFailedAt)})` : ''}` : '0'))));
+      };
+      draw();
+      ipTab.append(
+        h('div', { class: 'statrow' },
+          stat(t('logins.s_logins'), S.logins), stat(t('logins.s_ips'), S.ips), stat(t('logins.s_places'), S.places), stat(t('logins.s_last7'), S.last7),
+          stat(t('logins.s_avg'), dur(S.avgMs)), stat(t('logins.s_longest'), dur(S.longestMs)), stat(t('logins.s_failed'), S.failed),
+          stat(t('logins.s_method'), topMethod ? t(`logins.m_${topMethod[0].replace('+', '_')}`) : '–')),
+        h('p', { class: 'muted' }, t('logins.ip_intro')),
+        h('div', { style: 'overflow-x:auto' }, h('table', {}, h('thead', {}, head), tbody)));
+    }
+
+    const tabLog = h('button', { type: 'button', class: 'tab active' }, t('logins.tab_log'));
+    const tabIp = h('button', { type: 'button', class: 'tab' }, t('logins.tab_ips'));
+    const pick = (ip) => { tabLog.classList.toggle('active', !ip); tabIp.classList.toggle('active', ip); logTab.hidden = ip; ipTab.hidden = !ip; if (ip && !ipLoaded) loadIps(); };
+    tabLog.onclick = () => pick(false); tabIp.onclick = () => pick(true);
+    lg.append(h('div', { class: 'tabs' }, tabLog, tabIp), logTab, ipTab);
   }
 
   // Settings that apply to the whole photobooth
