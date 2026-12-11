@@ -4,6 +4,17 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.17.0
+
+First release of the review backlog: operations, moderation and faster event set-up.
+
+- New page **Health** (admin): camera and display online per booth, disk, database integrity check, memory and load, mail status (24 h) with last error, photo and database backup status, activity, latest errors. Refreshes every 30 s.
+- **Moderation:** hide/show and favourite (★) per photo in the event gallery, filter on favourites/hidden, search on guest name or time. Hidden photos never reach the booth gallery, the pause screen or the display feed. Optional event setting "Approve photos before they are shown to others" (new photos start hidden). The guest always keeps their own photos.
+- **Guest name:** optional event setting; the booth asks for a name before the countdown (can be skipped). Shown in the gallery and searchable.
+- **Download session as ZIP:** in the admin gallery and on the guest's share page ("Download all").
+- **Event presets** when creating an event: wedding, birthday, confirmation, company party, Christmas lunch, family gathering (fills shots, countdown, theme, retention, QR, gallery, name, moderation; all editable).
+- Migration 13.
+
 ## 0.16.0
 
 Security hardening after an external review of the project.

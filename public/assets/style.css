@@ -339,3 +339,6 @@ body.isfs #adm { display: none; }
 .statv { font-size: 1.35rem; font-weight: 600; color: var(--navy); }
 th.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
 td .pill { margin-left: .4rem; font-size: .7rem; }
+
+.namebox{text-align:center;max-width:32rem;margin:0 auto}
+.nameinput{font-size:1.6rem;padding:.6rem 1rem;width:100%;text-align:center}

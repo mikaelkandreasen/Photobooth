@@ -157,6 +157,15 @@ const MIGRATIONS = [
     sql: `ALTER TABLE events ADD COLUMN display_token TEXT;
     CREATE UNIQUE INDEX events_display_token ON events (display_token) WHERE display_token IS NOT NULL;`,
   },
+  {
+    version: 13,
+    // moderation (hidden photos never reach booth gallery / display feed / pause screen), favourites, guest names
+    sql: `ALTER TABLE photos ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE photos ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE sessions ADD COLUMN guest_name TEXT;
+    ALTER TABLE events ADD COLUMN moderate INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE events ADD COLUMN ask_name INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 function migrate(db, file) {

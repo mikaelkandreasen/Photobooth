@@ -264,12 +264,34 @@
     }
   }
 
+  // Optional "who is this?" step before the countdown; resolves with the name, '' for skip, null for cancel
+  function askName() {
+    return new Promise((resolve) => {
+      const input = h('input', { type: 'text', maxlength: 60, class: 'nameinput', placeholder: t('booth.name_placeholder'), autocomplete: 'off' });
+      const done = (v) => { clearTimeout(timer); resolve(v); };
+      const timer = setTimeout(() => done(null), 60000);
+      input.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(input.value.trim()); });
+      setOverlay(h('div', { class: 'namebox' },
+        h('p', { class: 'hint' }, t('booth.name_prompt')), input,
+        h('p', {}, h('button', { type: 'button', class: 'big', onclick: () => done(input.value.trim()) }, t('booth.name_go')), ' ',
+          h('button', { type: 'button', onclick: () => done('') }, t('booth.name_skip')), ' ',
+          h('button', { type: 'button', onclick: () => done(null) }, t('common.cancel')))));
+      stage.replaceChildren(previewImg, overlay);
+      setTimeout(() => input.focus(), 50);
+    });
+  }
+
   async function runSession() {
     if (mode !== 'ready') return;
     setMode('run');
     const photos = [];
     try {
-      const s = await api(`/api/booth/${code}/sessions`, { method: 'POST' });
+      let guestName = '';
+      if (event.askName) {
+        guestName = await askName();
+        if (guestName === null) { showReady(); return; }
+      }
+      const s = await api(`/api/booth/${code}/sessions`, { method: 'POST', body: { guestName } });
       session = s.sessionId;
       share = s.shareToken ? (s.shareUrl || `${location.origin}/s/${s.shareToken}`) : null;
       if (Number.isInteger(s.pressCount)) { presses = s.pressCount; updateCount(); }

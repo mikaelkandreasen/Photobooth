@@ -26,6 +26,7 @@
       h('img', { src: `/p/${p.token}`, alt: '', loading: 'lazy' }),
       h('a', { class: 'btn primary', href: `/p/${p.token}`, download: `photo-${p.idx}.jpg` }, t('session.download')),
       p.hasOriginal ? h('a', { class: 'btn', href: `/o/${p.token}` }, t('session.download_original')) : ''))),
+    data.photos.length > 1 ? h('p', {}, h('a', { class: 'btn primary', href: `/api/s/${location.pathname.split('/')[2]}/photos.zip` }, t('session.download_all'))) : '',
     h('p', { class: 'muted' }, t('session.expires', { time: fmtTime(data.expiresAt) })),
   );
 })();

@@ -234,3 +234,8 @@ Leave `RCLONE_URL` empty to turn the whole backup off. Jottacloud then holds gue
 - **Guest-facing endpoints** (no admin login): `/s/:token`, `/o/:token`, `/p/:token` (unguessable tokens), `/api/camera/:code/*` and `/api/booth/:code/*` (pairing code, rate limited, uploads only fill slots issued by the booth, JPEG only, size limited), `/api/display/:token/*` (per-event secret, rate limited). Everything else needs the admin or booth cookie.
 - **Sign out all devices** (About > Settings) closes every pairing code and booth cookie at once.
 - **GPS.** Originals have the GPS block of their EXIF data zeroed on upload; other EXIF data (camera, time, orientation) is kept.
+
+## Roadmap (from the external review)
+
+Done: GPS stripping, sign out all devices, health page, moderation, guest name, session ZIP, presets.
+Next, in this order: (1) result choice for guests (use / retake) and automatic return to the welcome screen, (2) camera hardware checks and a test button, (3) GIF/boomerang and photo strips with templates, (4) filters, frames and stickers, (5) live slideshow/mosaic on a TV, (6) digital guestbook and album, (7) printing as a separate service, (8) GDPR notes for backups and restore test, (9) photo challenges, (10) AI studio (needs an external image service and a decision on privacy).

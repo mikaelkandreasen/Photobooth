@@ -12,6 +12,11 @@
     try { await api(`/api/sessions/${id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); }
   }
 
+  const filt = { q: '', fav: false, hidden: false };
+  async function flag(p, patch) {
+    try { await api(`/api/photos/${p.id}/flags`, { method: 'PUT', body: patch }); load(); } catch (ex) { alert(errorText(ex)); }
+  }
+
   async function load() {
     let data;
     try { data = await api(`/api/events/${eventId}/gallery`); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
@@ -19,20 +24,37 @@
       h('div', { class: 'row between' }, h('span', {}), h('a', { class: 'btn', href: `/api/events/${eventId}/photos.zip` }, t('gallery.zip'))),
       h('h1', {}, data.event.logoUrl ? h('img', { class: 'event-logo', src: data.event.logoUrl, alt: '' }) : '', `${t('gallery.title')}: ${data.event.name}`),
       h('p', { class: 'muted' }, t('gallery.retention', { days: data.event.retentionDays })),
-      data.sessions.length
-        ? h('div', {}, data.sessions.map((s) => h('div', { class: 'card session' },
+      h('div', { class: 'row' },
+        h('input', { type: 'search', placeholder: t('gallery.search'), value: filt.q, oninput: (e) => { filt.q = e.target.value; render(data); } }),
+        h('label', {}, h('input', { type: 'checkbox', checked: filt.fav, onchange: (e) => { filt.fav = e.target.checked; render(data); } }), ' ★ ', t('gallery.only_fav')),
+        h('label', {}, h('input', { type: 'checkbox', checked: filt.hidden, onchange: (e) => { filt.hidden = e.target.checked; render(data); } }), ' ', t('gallery.only_hidden'))),
+      h('div', { id: 'sessions' }),
+    );
+    render(data);
+  }
+
+  function render(data) {
+    const q = filt.q.trim().toLowerCase();
+    const sessions = data.sessions.map((s) => ({ ...s, photos: s.photos.filter((p) => (!filt.fav || p.favorite) && (!filt.hidden || p.hidden)) }))
+      .filter((s) => s.photos.length && (!q || (s.guestName || '').toLowerCase().includes(q) || fmtTime(s.createdAt).toLowerCase().includes(q)));
+    document.getElementById('sessions').replaceChildren(
+      ...(sessions.length
+        ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },
           h('div', { class: 'row between' },
-            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)} · ${t('gallery.emails', { n: s.emailsSent })}`),
-            h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete'))),
-          h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', {},
+            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
+            h('span', {}, h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
+              h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete')))),
+          h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', { style: p.hidden ? 'opacity:.45' : '' },
             h('a', { href: `/api/photos/${p.id}/web`, target: '_blank', rel: 'noopener' },
               h('img', { src: `/api/photos/${p.id}/web`, loading: 'lazy', alt: '' })),
             h('figcaption', {},
               p.hasOriginal
                 ? h('a', { href: `/api/photos/${p.id}/original` }, `${t('gallery.original')} (${p.w && p.h ? `${p.w}×${p.h}, ` : ''}${fmtBytes(p.origBytes)})`)
-                : fmtBytes(p.webBytes))))))))
-        : h('p', { class: 'muted' }, t('gallery.empty')),
-    );
+                : fmtBytes(p.webBytes),
+              ' ',
+              h('button', { type: 'button', title: t('gallery.favorite'), onclick: () => flag(p, { favorite: !p.favorite }) }, p.favorite ? '★' : '☆'),
+              h('button', { type: 'button', onclick: () => flag(p, { hidden: !p.hidden }) }, p.hidden ? t('gallery.show') : t('gallery.hide')))))))))]
+        : [h('p', { class: 'muted' }, t('gallery.empty'))]));
   }
   load();
 })();
