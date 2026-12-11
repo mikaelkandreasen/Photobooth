@@ -237,5 +237,5 @@ Leave `RCLONE_URL` empty to turn the whole backup off. Jottacloud then holds gue
 
 ## Roadmap (from the external review)
 
-Done: GPS stripping, sign out all devices, health page, moderation, guest name, session ZIP, presets.
-Next, in this order: (1) result choice for guests (use / retake) and automatic return to the welcome screen, (2) camera hardware checks and a test button, (3) GIF/boomerang and photo strips with templates, (4) filters, frames and stickers, (5) live slideshow/mosaic on a TV, (6) digital guestbook and album, (7) printing as a separate service, (8) GDPR notes for backups and restore test, (9) photo challenges, (10) AI studio (needs an external image service and a decision on privacy).
+Done: GPS stripping, sign out all devices, health page, moderation, guest name, session ZIP, presets, camera test, photo strip, GIF/boomerang (result choice and auto-return already existed).
+Next, in this order: (4) filters, frames and stickers, (5) live slideshow/mosaic on a TV, (6) digital guestbook and album, (7) printing as a separate service, (8) GDPR notes for backups and restore test, (9) photo challenges, (10) AI studio (needs an external image service and a decision on privacy).

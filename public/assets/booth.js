@@ -311,6 +311,7 @@
         if (i < event.shots) await sleep(1000);
       }
       showResult(photos);
+      makeExtras(photos, session);
     } catch (err) {
       showError(err);
     }
@@ -363,6 +364,26 @@
         h('button', { type: 'button', onclick: retake }, t('booth.retake')),
         h('button', { type: 'button', onclick: showReady }, t('booth.done'))),
     );
+  }
+
+  // Strip and GIF are composed here from the web photos and uploaded; they appear on the result screen when ready.
+  async function makeExtras(photos, sid) {
+    if (!(event.makeStrip && photos.length >= 2) && !(event.makeGif && photos.length >= 2)) return;
+    const urls = photos.map((p) => `/p/${p.token}`);
+    const slot = h('div', { class: 'extras' });
+    const host = stage.querySelector('.results');
+    if (host) host.after(slot);
+    const date = new Date().toLocaleDateString(PB.getLang() === 'da' ? 'da-DK' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const put = async (kind, blob, imgClass) => {
+      if (sid !== session || mode !== 'result') return; // the guest has already moved on
+      try { await fetch(`/api/booth/${code}/sessions/${sid}/extra?kind=${kind}`, { method: 'POST', headers: { 'Content-Type': blob.type }, body: blob }); } catch { /* the photos themselves are safe */ }
+      const img = h('img', { src: URL.createObjectURL(blob), alt: '', class: imgClass });
+      slot.append(img);
+    };
+    try {
+      if (event.makeStrip) await put('strip', await Extras.makeStrip(urls, { title: event.name, date, logo: event.logoUrl }), 'extra-strip');
+      if (event.makeGif) await put('gif', await Extras.makeGif(urls), 'extra-gif');
+    } catch { /* composing is best effort */ }
   }
 
   async function retake() {

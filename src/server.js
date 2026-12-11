@@ -100,7 +100,7 @@ function createApp(overrides = {}) {
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
-    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name,
+    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif,
     saver: saverTimes(),
     displayFeed: !!e.display_token,
     pressCount: e.press_count || 0,
@@ -140,7 +140,7 @@ function createApp(overrides = {}) {
       torch: ['off', 'shot', 'on'].includes(b.torchMode) ? b.torchMode : 'off',
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
-      qrShare: b.qrShare ? 1 : 0, moderate: b.moderate ? 1 : 0, askName: b.askName ? 1 : 0,
+      qrShare: b.qrShare ? 1 : 0, moderate: b.moderate ? 1 : 0, askName: b.askName ? 1 : 0, makeStrip: b.makeStrip ? 1 : 0, makeGif: b.makeGif ? 1 : 0,
       ownerEmail, backup: b.backup === undefined ? 1 : (b.backup ? 1 : 0),
       theme: b.theme === undefined || b.theme === null ? 'default' : (Themes.ids.includes(b.theme) ? b.theme : (() => { throw U.httpError(400, 'invalid_theme'); })()),
     };
@@ -563,8 +563,8 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -578,8 +578,8 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, params.id,
     );
     for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
@@ -623,9 +623,9 @@ function createApp(overrides = {}) {
   route('GET', '/api/events/:id/gallery', ADMIN, ({ res, params }) => {
     const e = row('SELECT * FROM events WHERE id = ?', params.id);
     if (!e) throw U.httpError(404, 'not_found');
-    const sessions = rows('SELECT id, created_at, guest_name FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
+    const sessions = rows('SELECT id, created_at, guest_name, strip_path, gif_path FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
       .map((s) => ({
-        id: s.id, guestName: s.guest_name || null,
+        id: s.id, guestName: s.guest_name || null, strip: !!s.strip_path, gif: !!s.gif_path,
         createdAt: s.created_at,
         emailsSent: row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n,
         photos: rows('SELECT id, idx, web_bytes, orig_bytes, orig_w, orig_h, orig_path, hidden, favorite FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id)
@@ -753,6 +753,36 @@ function createApp(overrides = {}) {
     U.sendJson(res, 200, { photoId });
   });
 
+  // Strip / GIF composed by the booth from the session's photos
+  route('POST', '/api/booth/:code/sessions/:sid/extra', BOOTH_CODE, async (ctx) => {
+    const booth = boothByCode(ctx.params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    const kind = ctx.query.get('kind');
+    if (kind !== 'strip' && kind !== 'gif') throw U.httpError(400, 'invalid_variant');
+    if (!(kind === 'strip' ? booth.make_strip : booth.make_gif)) throw U.httpError(403, 'not_enabled');
+    const s = row('SELECT id, strip_path, gif_path FROM sessions WHERE id = ? AND event_id = ?', ctx.params.sid, booth.id);
+    if (!s) throw U.httpError(404, 'unknown_session');
+    const buf = await U.readBody(ctx.req, 8 * 1024 * 1024);
+    if (kind === 'strip' ? !U.isJpeg(buf) : buf.subarray(0, 4).toString('latin1') !== 'GIF8') throw U.httpError(400, 'not_jpeg');
+    const rel = path.join('photos', booth.id, s.id, kind === 'strip' ? 'extra-strip.jpg' : 'extra-anim.gif');
+    storeJpeg(rel, buf);
+    run(`UPDATE sessions SET ${kind}_path = ? WHERE id = ?`, rel, s.id);
+    U.sendJson(ctx.res, 200, { ok: true });
+  });
+  route('GET', '/x/:token/:kind', PUBLIC, ({ res, params, ip }) => {
+    if (feedLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    feedLimiter.record(ip);
+    const s = row('SELECT strip_path, gif_path FROM sessions WHERE token = ?', params.token);
+    const rel = s && (params.kind === 'strip' ? s.strip_path : params.kind === 'gif' ? s.gif_path : null);
+    if (!rel) throw U.httpError(404, 'not_found');
+    sendFile(res, photoAbs(rel), { download: true, name: params.kind === 'strip' ? 'photo-strip.jpg' : 'photo-animation.gif' });
+  });
+  route('GET', '/api/sessions/:id/extra/:kind', ADMIN, ({ res, params }) => {
+    const s = row('SELECT strip_path, gif_path FROM sessions WHERE id = ?', params.id);
+    const rel = s && (params.kind === 'strip' ? s.strip_path : params.kind === 'gif' ? s.gif_path : null);
+    if (!rel) throw U.httpError(404, 'not_found');
+    sendFile(res, photoAbs(rel), { download: true, name: params.kind === 'strip' ? 'photo-strip.jpg' : 'photo-animation.gif' });
+  });
   route('POST', '/api/booth/:code/sessions/:sid/discard', BOOTH_CODE, ({ res, params, ip }) => {
     const booth = boothByCode(params.code);
     if (!booth) throw U.httpError(404, 'unknown_code');
@@ -850,6 +880,8 @@ function createApp(overrides = {}) {
   async function zipSession(res, sessionId, label) {
     const rowsP = rows('SELECT idx, web_path, orig_path FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', sessionId);
     const entries = rowsP.map((p) => { let abs; try { abs = photoAbs(p.orig_path || p.web_path); fs.statSync(abs); } catch { return null; } return { name: `photo-${p.idx}.jpg`, abs, mtime: Date.now() }; }).filter(Boolean);
+    const ex = row('SELECT strip_path, gif_path FROM sessions WHERE id = ?', sessionId) || {};
+    for (const [rel, nm] of [[ex.strip_path, 'photo-strip.jpg'], [ex.gif_path, 'photo-animation.gif']]) { if (!rel) continue; try { const abs = photoAbs(rel); fs.statSync(abs); entries.push({ name: nm, abs, mtime: Date.now() }); } catch { /* missing */ } }
     if (!entries.length) throw U.httpError(404, 'no_photos');
     if (!fits(entries)) throw U.httpError(413, 'zip_too_large');
     res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename="${label}.zip"`, 'Cache-Control': 'private, no-store' });
@@ -940,7 +972,7 @@ function createApp(overrides = {}) {
     try { integrity = db.prepare('PRAGMA quick_check').get().quick_check; } catch (ex) { integrity = String(ex.message || ex); }
     let dbSize = 0; try { dbSize = fs.statSync(path.join(cfg.dataDir, 'photobooth.db')).size; } catch { /* ignore */ }
     const booths = rows('SELECT b.code AS code, b.last_seen AS last_seen, e.id AS event_id, e.name AS name FROM booths b JOIN events e ON e.id = b.event_id ORDER BY COALESCE(b.last_seen, b.created_at) DESC')
-      .map((b) => ({ code: b.code, eventId: b.event_id, event: b.name, displayOnline: hub.count(`b:${b.code}`) > 0, cameraOnline: hub.count(`c:${b.code}`) > 0, lastSeen: b.last_seen || null }));
+      .map((b) => ({ battery: (camStats.get(b.code) || {}).battery || null, previewAgeMs: camStats.get(b.code) && camStats.get(b.code).last ? Date.now() - camStats.get(b.code).last : null, fps: camStats.get(b.code) ? Math.round(camStats.get(b.code).stamps.filter((x) => Date.now() - x < 10000).length / 10 * 10) / 10 : 0, code: b.code, eventId: b.event_id, event: b.name, displayOnline: hub.count(`b:${b.code}`) > 0, cameraOnline: hub.count(`c:${b.code}`) > 0, lastSeen: b.last_seen || null }));
     let backupLast = null; try { backupLast = JSON.parse(backup.getSetting(db, 'backup_last') || 'null'); } catch { /* ignore */ }
     let dbLast = null; try { dbLast = JSON.parse(backup.getSetting(db, 'dbbackup_last') || 'null'); } catch { /* ignore */ }
     const mail = {
@@ -966,6 +998,24 @@ function createApp(overrides = {}) {
     });
   });
   route('GET', '/health', adminPage('health.html'), null);
+  // Camera test before an event: asks the paired phone for one real photo, times it, then throws the test photo away.
+  route('POST', '/api/booths/:code/test', ADMIN, async ({ res, params, ip }) => {
+    const booth = boothByCode(params.code);
+    if (!booth) throw U.httpError(404, 'unknown_code');
+    if (!hub.count(`c:${booth.code}`)) throw U.httpError(409, 'no_camera');
+    const sid = U.uuid(); const photoId = U.uuid();
+    run('INSERT INTO sessions (id, event_id, created_at) VALUES (?,?,?)', sid, booth.id, Date.now());
+    run('INSERT INTO photos (id, session_id, event_id, idx, token, created_at, hidden) VALUES (?,?,?,?,?,?,1)', photoId, sid, booth.id, 1, U.token(), Date.now());
+    const t0 = Date.now();
+    const got = new Promise((resolve) => { testWaiters.set(photoId, resolve); setTimeout(() => resolve(null), 15000); });
+    hub.publish(`c:${booth.code}`, 'capture', { photoId, idx: 1, shots: 1 });
+    const bytes = await got;
+    testWaiters.delete(photoId);
+    const ms = Date.now() - t0;
+    deleteSession(db, cfg.dataDir, sid);
+    audit(db, 'admin', ip, 'camera_test', { code: booth.code, ok: !!bytes, ms });
+    U.sendJson(res, 200, { ok: !!bytes, ms, bytes: bytes || 0 });
+  });
 
   route('GET', '/api/backup/status', ADMIN, ({ res }) => {
     let last = null; try { last = JSON.parse(backup.getSetting(db, 'backup_last') || 'null'); } catch { /* ignore */ }
@@ -1018,10 +1068,10 @@ function createApp(overrides = {}) {
   // --- public share page for one session (only when the event has QR sharing on; unguessable token)
   route('GET', '/s/:token', page('session.html'), null);
   route('GET', '/api/s/:token', PUBLIC, ({ res, params }) => {
-    const s = row('SELECT s.id AS id, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.theme AS theme, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
+    const s = row('SELECT s.id AS id, s.strip_path AS strip_path, s.gif_path AS gif_path, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.theme AS theme, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
     if (!s) throw U.httpError(404, 'not_found');
     const photos = rows('SELECT idx, token, orig_path FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id).map((p) => ({ idx: p.idx, token: p.token, hasOriginal: !!p.orig_path }));
-    U.sendJson(res, 200, { event: { name: s.name, lang: s.lang, logoUrl: s.logo_file ? `/event-logo/${s.logo_file}` : null, theme: Themes.ids.includes(s.theme) ? s.theme : 'default' }, photos, expiresAt: s.created_at + s.retention_days * 86400000 });
+    U.sendJson(res, 200, { extras: { strip: !!s.strip_path, gif: !!s.gif_path }, event: { name: s.name, lang: s.lang, logoUrl: s.logo_file ? `/event-logo/${s.logo_file}` : null, theme: Themes.ids.includes(s.theme) ? s.theme : 'default' }, photos, expiresAt: s.created_at + s.retention_days * 86400000 });
   });
   route('GET', '/o/:token', PUBLIC, ({ res, params }) => {
     const p = row('SELECT p.orig_path AS orig_path, p.id AS id FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.token = ? AND s.token IS NOT NULL', params.token);
@@ -1034,6 +1084,8 @@ function createApp(overrides = {}) {
   // in the last LOCK_GRACE_MS. The owner is identified by a random id that its browser keeps (not secret
   // from the phone, never shown on the booth), so the same phone can always reconnect.
   const owners = new Map(); // booth code -> { cid, seen }
+  const camStats = new Map(); // booth code -> { battery, last, stamps[] } for the health page
+  const testWaiters = new Map(); // photo id -> resolve (camera test)
   const LOCK_GRACE_MS = 120000;
   const cidOf = (v) => { const s = String(v ?? ''); return /^[A-Za-z0-9_-]{8,64}$/.test(s) ? s : null; };
   // A page loaded from an older cached script sends no client id: derive a stable one from IP + browser
@@ -1080,6 +1132,7 @@ function createApp(overrides = {}) {
     if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
     const bm = /^(\d{1,3});([01])$/.exec(String(ctx.req.headers['x-battery'] || ''));
     const battery = bm && Number(bm[1]) <= 100 ? { level: Number(bm[1]), charging: bm[2] === '1' } : undefined;
+    { const now = Date.now(); const st = camStats.get(booth.code) || { stamps: [] }; st.last = now; if (battery) st.battery = battery; st.stamps.push(now); st.stamps = st.stamps.filter((x) => now - x < 10000); camStats.set(booth.code, st); }
     const watching = hub.publish(`b:${booth.code}`, 'preview', { img: buf.toString('base64'), battery }) > 0;
     U.sendJson(ctx.res, 200, { watching });
   });
@@ -1097,6 +1150,7 @@ function createApp(overrides = {}) {
     storeJpeg(rel, stripGps(buf)); // the originals can be downloaded by guests and mirrored: no GPS position in them
     if (variant === 'web') {
       run('UPDATE photos SET web_path = ?, web_bytes = ?, hidden = ? WHERE id = ?', rel, buf.length, booth.moderate ? 1 : 0, p.id);
+      if (testWaiters.has(p.id)) testWaiters.get(p.id)(buf.length);
       hub.publish(`b:${booth.code}`, 'photo', { photoId: p.id, idx: p.idx, token: p.token });
     } else {
       const dim = (k) => { const n = parseInt(ctx.query.get(k), 10); return Number.isFinite(n) && n > 0 && n < 100000 ? n : null; };

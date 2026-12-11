@@ -166,6 +166,14 @@ const MIGRATIONS = [
     ALTER TABLE events ADD COLUMN moderate INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE events ADD COLUMN ask_name INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    version: 14,
+    // photo strip and GIF/boomerang composed by the booth and stored next to the session's photos
+    sql: `ALTER TABLE sessions ADD COLUMN strip_path TEXT;
+    ALTER TABLE sessions ADD COLUMN gif_path TEXT;
+    ALTER TABLE events ADD COLUMN make_strip INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE events ADD COLUMN make_gif INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 function migrate(db, file) {

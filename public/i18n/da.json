@@ -470,5 +470,18 @@
   "health.hidden": "Skjulte billeder",
   "health.errors": "Seneste fejl og advarsler",
   "health.no_errors": "Ingen fejl i auditloggen.",
-  "session.download_all": "Download alle (ZIP)"
+  "session.download_all": "Download alle (ZIP)",
+  "health.preview": "preview",
+  "health.fps": "fps",
+  "health.ago": "siden",
+  "health.test": "Test kamera",
+  "health.testing": "Tester…",
+  "health.test_ok": "Kameraet tog et billede på {ms} ms ({size}). Testbilledet er slettet.",
+  "health.test_fail": "Telefonen svarede ikke inden for 15 sekunder. Tjek at kamerasiden er åben, skærmen er tændt, og forbindelsen er god.",
+  "events.make_strip": "Lav en fotostrip (kræver 2+ billeder)",
+  "events.make_gif": "Lav en animeret GIF / boomerang (kræver 2+ billeder)",
+  "events.extras_hint": "Laves på booth-skærmen efter billederne. Gæsten får dem på delingssiden (kræver QR-deling) og i ZIP-filen.",
+  "session.download_strip": "Download fotostrip",
+  "session.download_gif": "Download GIF",
+  "gallery.strip": "Strip"
 }

@@ -42,7 +42,7 @@
         ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },
           h('div', { class: 'row between' },
             h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
-            h('span', {}, h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
+            h('span', {}, s.strip ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/strip` }, t('gallery.strip')), ' '] : '', s.gif ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/gif` }, 'GIF'), ' '] : '', h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
               h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete')))),
           h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', { style: p.hidden ? 'opacity:.45' : '' },
             h('a', { href: `/api/photos/${p.id}/web`, target: '_blank', rel: 'noopener' },

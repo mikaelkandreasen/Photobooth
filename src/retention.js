@@ -20,7 +20,8 @@ function tryRmdir(dir) {
 function deleteSession(db, dataDir, sessionId) {
   const photos = db.prepare('SELECT event_id, web_path, orig_path FROM photos WHERE session_id = ?').all(sessionId);
   for (const p of photos) { safeUnlink(dataDir, p.web_path); safeUnlink(dataDir, p.orig_path); }
-  const s = db.prepare('SELECT event_id FROM sessions WHERE id = ?').get(sessionId);
+  const s = db.prepare('SELECT event_id, strip_path, gif_path FROM sessions WHERE id = ?').get(sessionId);
+  if (s) { safeUnlink(dataDir, s.strip_path); safeUnlink(dataDir, s.gif_path); }
   if (s) tryRmdir(path.join(dataDir, 'photos', s.event_id, sessionId));
   db.prepare('DELETE FROM email_log WHERE session_id = ?').run(sessionId);
   db.prepare('DELETE FROM sessions WHERE id = ?').run(sessionId); // photos cascade

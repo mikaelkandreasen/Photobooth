@@ -4,6 +4,18 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.18.0
+
+Second release of the review backlog: camera checks and more photo formats.
+
+- **Health > Test camera:** asks the paired phone for one real photo, shows the time it took and the size, and deletes the test photo. Per booth the page also shows the phone's battery, preview frame rate and age of the last preview.
+- **Photo strip:** optional per event (2+ photos). Composed on the booth screen (white card, event logo, name and date) and stored with the session.
+- **Animated GIF / boomerang:** optional per event (2+ photos); the series plays forward and back. Own GIF encoder, no libraries.
+- Strip and GIF show on the booth's result screen, on the guest's share page, in the admin gallery and in the session ZIP. They are deleted with the session.
+- Event presets: wedding turns the strip on, Christmas lunch the GIF.
+- Already present and unchanged: use/retake choice on the result screen with automatic return to the start screen after 2 minutes, front/back camera switch, low-battery warning on the booth.
+- Migration 14.
+
 ## 0.17.0
 
 First release of the review backlog: operations, moderation and faster event set-up.

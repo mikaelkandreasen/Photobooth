@@ -470,5 +470,18 @@
   "health.hidden": "Hidden photos",
   "health.errors": "Latest errors and warnings",
   "health.no_errors": "No errors in the audit log.",
-  "session.download_all": "Download all (ZIP)"
+  "session.download_all": "Download all (ZIP)",
+  "health.preview": "preview",
+  "health.fps": "fps",
+  "health.ago": "ago",
+  "health.test": "Test camera",
+  "health.testing": "Testing…",
+  "health.test_ok": "The camera took a photo in {ms} ms ({size}). The test photo has been deleted.",
+  "health.test_fail": "The phone did not answer within 15 seconds. Check that the camera page is open, the screen is on and the connection is good.",
+  "events.make_strip": "Make a photo strip (needs 2+ photos)",
+  "events.make_gif": "Make an animated GIF / boomerang (needs 2+ photos)",
+  "events.extras_hint": "Composed on the booth screen after the photos. Guests get them on the share page (needs QR sharing) and in the ZIP.",
+  "session.download_strip": "Download photo strip",
+  "session.download_gif": "Download GIF",
+  "gallery.strip": "Strip"
 }

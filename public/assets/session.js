@@ -22,11 +22,14 @@
     h('img', { class: 'logo', src: data.event.logoUrl || '/brand/SAEM_logo_reverse.svg', alt: '' }),
     h('h1', {}, t('session.title')),
     h('p', { class: 'muted' }, data.event.name),
+    data.extras && (data.extras.strip || data.extras.gif) ? h('div', { class: 'sharegrid' },
+      data.extras.strip ? h('figure', {}, h('img', { src: `/x/${token}/strip`, alt: '' }), h('a', { class: 'btn primary', href: `/x/${token}/strip` }, t('session.download_strip'))) : '',
+      data.extras.gif ? h('figure', {}, h('img', { src: `/x/${token}/gif`, alt: '' }), h('a', { class: 'btn primary', href: `/x/${token}/gif` }, t('session.download_gif'))) : '') : '',
     h('div', { class: 'sharegrid' }, data.photos.map((p) => h('figure', {},
       h('img', { src: `/p/${p.token}`, alt: '', loading: 'lazy' }),
       h('a', { class: 'btn primary', href: `/p/${p.token}`, download: `photo-${p.idx}.jpg` }, t('session.download')),
       p.hasOriginal ? h('a', { class: 'btn', href: `/o/${p.token}` }, t('session.download_original')) : ''))),
-    data.photos.length > 1 ? h('p', {}, h('a', { class: 'btn primary', href: `/api/s/${location.pathname.split('/')[2]}/photos.zip` }, t('session.download_all'))) : '',
+    data.photos.length > 1 ? h('p', {}, h('a', { class: 'btn primary', href: `/api/s/${token}/photos.zip` }, t('session.download_all'))) : '',
     h('p', { class: 'muted' }, t('session.expires', { time: fmtTime(data.expiresAt) })),
   );
 })();

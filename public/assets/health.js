@@ -11,6 +11,15 @@
   const ago = (ms) => (ms ? fmtTime(ms) : t('health.never'));
   const dur = (s) => (s >= 86400 ? `${Math.floor(s / 86400)} d ` : '') + `${Math.floor((s % 86400) / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
 
+  async function testCam(b, btn) {
+    btn.disabled = true; btn.textContent = t('health.testing');
+    try {
+      const r = await api(`/api/booths/${b.code}/test`, { method: 'POST', body: {} });
+      alert(r.ok ? t('health.test_ok', { ms: r.ms, size: fmtBytes(r.bytes) }) : t('health.test_fail'));
+    } catch (ex) { alert(errorText(ex)); }
+    load();
+  }
+
   async function load() {
     let d;
     try { d = await api('/api/health'); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
@@ -22,6 +31,9 @@
         d.booths.length ? h('table', {}, h('tbody', {}, d.booths.map((b) => row(`${b.event} · ${b.code}`,
           badge(b.displayOnline, t(b.displayOnline ? 'health.display_on' : 'health.display_off'), true), ' ',
           badge(b.cameraOnline, t(b.cameraOnline ? 'health.camera_on' : 'health.camera_off'), true), ' ',
+          b.battery ? badge(b.battery.level > 20 || b.battery.charging, `🔋 ${b.battery.level} %${b.battery.charging ? ' ⚡' : ''}`, b.battery.level > 10) : '', ' ',
+          b.cameraOnline ? h('span', { class: 'muted' }, `${t('health.preview')}: ${b.fps} ${t('health.fps')}${b.previewAgeMs !== null ? `, ${Math.round(b.previewAgeMs / 1000)} s ${t('health.ago')}` : ''}`) : '', ' ',
+          b.cameraOnline ? h('button', { type: 'button', onclick: (ev) => testCam(b, ev.target) }, t('health.test')) : '', ' ',
           h('span', { class: 'muted' }, `${t('health.last_seen')}: ${ago(b.lastSeen)}`))))) : h('p', { class: 'muted' }, t('health.no_booths')),
         online.length ? '' : h('p', { class: 'muted' }, t('health.none_online'))),
       h('div', { class: 'card' }, h('h2', {}, t('health.system')), h('table', {}, h('tbody', {},
