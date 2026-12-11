@@ -343,3 +343,13 @@ td .pill { margin-left: .4rem; font-size: .7rem; }
 .namebox{text-align:center;max-width:32rem;margin:0 auto}
 .nameinput{font-size:1.6rem;padding:.6rem 1rem;width:100%;text-align:center}
 .extras{display:flex;gap:1rem;justify-content:center;align-items:flex-start;margin:.5rem 0}.extras img{max-height:28vh;border-radius:.4rem}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:.6rem}
+body.live{margin:0;background:var(--bg,#0b1626);overflow:hidden;height:100vh}
+.livestage{position:fixed;inset:0}
+.livestage .slide{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transition:opacity 1s}
+.livestage .slide.in{opacity:1}
+.livestage .tile{width:100%;height:100%;object-fit:cover;min-height:0;min-width:0;border-radius:3px}
+.livestage .tile.pop{animation:pop 1.2s ease-out}
+@keyframes pop{0%{transform:scale(1.8);z-index:5;box-shadow:0 0 40px #000}100%{transform:scale(1)}}
+.livelogo{position:fixed;top:1rem;left:1rem;max-height:12vh;max-width:30vw;z-index:10}
+.livewait{color:#fff;font-size:6rem;text-align:center;margin-top:30vh}

@@ -80,3 +80,29 @@ test('strip and GIF extras: stored per session, served by share token, in the ZI
   const r = await fetch(`${base}/api/booth/${code2}/sessions/${s2.sessionId}/extra?kind=strip`, { method: 'POST', headers: { cookie }, body: JPG });
   assert.equal(r.status, 403);
 });
+
+test('look settings are validated and reach the phone; live page and hidden photos on the display feed', async () => {
+  const ev = (await call('POST', '/api/events', { name: 'Look', look: { filter: 'bw', frame: 'polaroid', stamp: 'heart' } })).json;
+  assert.deepEqual(ev.look, { filter: 'bw', frame: 'polaroid', stamp: 'heart' });
+  const bad = (await call('POST', '/api/events', { name: 'Bad', look: { filter: 'rm -rf', frame: 'x', stamp: '<b>' } })).json;
+  assert.deepEqual(bad.look, { filter: 'none', frame: 'none', stamp: 'none' });
+  const code = (await call('POST', `/api/events/${ev.id}/booth`, {})).json.code;
+  const ctrl = new AbortController();
+  const res = await fetch(`${base}/api/camera/${code}/stream?cid=phone-bbbb-2222`, { signal: ctrl.signal });
+  const reader = res.body.getReader();
+  let buf = '';
+  while (!/event: hello\ndata: (.*)\n/.test(buf)) buf += Buffer.from((await reader.read()).value).toString();
+  const hello = JSON.parse(/event: hello\ndata: (.*)\n/.exec(buf)[1]);
+  assert.deepEqual(hello.settings.look, { filter: 'bw', frame: 'polaroid', stamp: 'heart' });
+  assert.equal(hello.settings.title, 'Look');
+
+  const tok = (await call('POST', `/api/events/${ev.id}/display`, {})).json.path.split('/')[3];
+  assert.equal((await fetch(`${base}/live/${tok}`)).status, 200);
+  const s = (await call('POST', `/api/booth/${code}/sessions`, {})).json;
+  const t = (await call('POST', `/api/booth/${code}/trigger`, { sessionId: s.sessionId, idx: 1 })).json;
+  await fetch(`${base}/api/camera/${code}/photo?photo=${t.photoId}&variant=web`, { method: 'POST', body: JPG });
+  assert.equal((await fetch(`${base}/api/display/${tok}/photo/${t.photoId}`)).status, 200);
+  await call('PUT', `/api/photos/${t.photoId}/flags`, { hidden: true });
+  assert.equal((await fetch(`${base}/api/display/${tok}/photo/${t.photoId}`)).status, 404, 'hidden photo is gone from the feed');
+  ctrl.abort();
+});

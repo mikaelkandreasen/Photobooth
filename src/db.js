@@ -174,6 +174,13 @@ const MIGRATIONS = [
     ALTER TABLE events ADD COLUMN make_strip INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE events ADD COLUMN make_gif INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    version: 15,
+    // photo look applied by the phone: colour filter, frame, corner stamp
+    sql: `ALTER TABLE events ADD COLUMN look_filter TEXT NOT NULL DEFAULT 'none';
+    ALTER TABLE events ADD COLUMN look_frame TEXT NOT NULL DEFAULT 'none';
+    ALTER TABLE events ADD COLUMN look_stamp TEXT NOT NULL DEFAULT 'none';`,
+  },
 ];
 
 function migrate(db, file) {

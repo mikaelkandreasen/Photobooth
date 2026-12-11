@@ -483,5 +483,22 @@
   "events.extras_hint": "Composed on the booth screen after the photos. Guests get them on the share page (needs QR sharing) and in the ZIP.",
   "session.download_strip": "Download photo strip",
   "session.download_gif": "Download GIF",
-  "gallery.strip": "Strip"
+  "gallery.strip": "Strip",
+  "look.title": "Photo look: filter · frame · stamp",
+  "look.hint": "Applied by the phone to every photo (the original too), so the guest's downloads have it. The booth preview shows the colour filter. Changes apply to the next photo.",
+  "look.filter_none": "No filter",
+  "look.filter_bw": "Black & white",
+  "look.filter_vintage": "Vintage",
+  "look.filter_warm": "Warm",
+  "look.filter_cool": "Cool",
+  "look.filter_vivid": "Vivid",
+  "look.frame_none": "No frame",
+  "look.frame_white": "White frame",
+  "look.frame_black": "Black frame",
+  "look.frame_polaroid": "Polaroid with event name",
+  "look.frame_gold": "Gold frame",
+  "look.stamp_none": "No stamp",
+  "events.live_slides": "Open TV slideshow",
+  "events.live_mosaic": "Open TV mosaic",
+  "events.live_hint": "Open the slideshow or mosaic on the TV's browser (full screen with F11). New photos appear within seconds; hidden photos never show. The address is secret like the feed address: renew the feed to retire it."
 }

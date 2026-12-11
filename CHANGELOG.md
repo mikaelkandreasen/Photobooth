@@ -4,6 +4,16 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.19.0
+
+Third release of the review backlog: photo look and TV display.
+
+- **Photo look** per event: colour filter (black & white, vintage, warm, cool, vivid), frame (white, black, polaroid with event name, gold) and a corner stamp (heart, party, star, tree, cake, toast). The phone applies it to the web copy and the original when it takes the photo, so downloads and mails have it; the booth preview shows the colour filter. Photos with a look are re-encoded, which also drops all EXIF data.
+- **TV slideshow and mosaic:** `/live/<display feed token>` (slides) and `?mode=mosaic`; `?secs=` sets the seconds per slide. New photos appear within seconds, the newest slide jumps in first, new mosaic tiles pop. Links in Edit event under the display feed.
+- Hidden photos are now also refused by the display feed's single-photo route (the list already left them out).
+- The display feed returns event logo and theme, and accepts `limit` up to 300.
+- Migration 15.
+
 ## 0.18.0
 
 Second release of the review backlog: camera checks and more photo formats.

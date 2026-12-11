@@ -45,7 +45,7 @@
   const setSub = (text) => { subEl.textContent = text; };
 
   // ---- per-event camera settings (light, zoom), pushed live by the server
-  let settings = { torch: 'off', zoom: 1 };
+  let settings = { torch: 'off', zoom: 1, look: null, title: '' };
   async function applySettings(s) {
     if (s) settings = { ...settings, ...s };
     if (!track || !track.getCapabilities) return;
@@ -182,9 +182,17 @@
       if (settings.torch === 'shot') { await setTorch(true); await sleep(250); }
       flash.classList.add('on');
       setTimeout(() => flash.classList.remove('on'), 80);
-      const orig = await takeFull();
+      let orig = await takeFull();
       if (settings.torch === 'shot') setTorch(false);
-      const { web, w, h: hgt } = await makeWeb(orig);
+      let { web, w, h: hgt } = await makeWeb(orig);
+      if (!Looks.isNone(settings.look)) {
+        try {
+          const framed = await Looks.render(orig, settings.look, { quality: 0.92, title: settings.title });
+          const dims = await createImageBitmap(framed); w = dims.width; hgt = dims.height; dims.close();
+          web = await Looks.render(framed, { filter: 'none', frame: 'none', stamp: 'none' }, { maxDim: 1920, quality: 0.85 });
+          orig = framed;
+        } catch (e) { console.error('look failed, sending the plain photo', e); }
+      }
       thumb.src = URL.createObjectURL(web);
       thumb.style.display = 'block';
       resEl.textContent = t('camera.resolution', { w, h: hgt });

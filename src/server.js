@@ -96,11 +96,13 @@ function createApp(overrides = {}) {
     }
     return out;
   };
+  const LOOK = { filter: ['none', 'bw', 'vintage', 'warm', 'cool', 'vivid'], frame: ['none', 'white', 'black', 'polaroid', 'gold'], stamp: ['none', 'heart', 'party', 'star', 'tree', 'cake', 'toast'] };
+  const lookOf = (e) => ({ filter: LOOK.filter.includes(e.look_filter) ? e.look_filter : 'none', frame: LOOK.frame.includes(e.look_frame) ? e.look_frame : 'none', stamp: LOOK.stamp.includes(e.look_stamp) ? e.look_stamp : 'none' });
   const eventOut = (e) => ({
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
-    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif,
+    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif, look: lookOf(e),
     saver: saverTimes(),
     displayFeed: !!e.display_token,
     pressCount: e.press_count || 0,
@@ -141,6 +143,7 @@ function createApp(overrides = {}) {
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
       qrShare: b.qrShare ? 1 : 0, moderate: b.moderate ? 1 : 0, askName: b.askName ? 1 : 0, makeStrip: b.makeStrip ? 1 : 0, makeGif: b.makeGif ? 1 : 0,
+      lookFilter: LOOK.filter.includes(b.look?.filter) ? b.look.filter : 'none', lookFrame: LOOK.frame.includes(b.look?.frame) ? b.look.frame : 'none', lookStamp: LOOK.stamp.includes(b.look?.stamp) ? b.look.stamp : 'none',
       ownerEmail, backup: b.backup === undefined ? 1 : (b.backup ? 1 : 0),
       theme: b.theme === undefined || b.theme === null ? 'default' : (Themes.ids.includes(b.theme) ? b.theme : (() => { throw U.httpError(400, 'invalid_theme'); })()),
     };
@@ -359,14 +362,14 @@ function createApp(overrides = {}) {
   });
   route('GET', '/api/display/:token/photos', PUBLIC, ({ res, params, query, ip }) => {
     const e = eventByFeed(ip, params.token);
-    const limit = Math.min(Math.max(Number(query.get('limit')) || 40, 1), 100);
+    const limit = Math.min(Math.max(Number(query.get('limit')) || 40, 1), 300);
     const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0 ORDER BY s.created_at DESC, p.idx LIMIT ?', e.id, limit)
       .map((p) => ({ id: p.id, createdAt: p.created_at }));
-    U.sendJson(res, 200, { event: { name: e.name }, photos });
+    U.sendJson(res, 200, { event: { name: e.name, logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null, theme: eventOut(e).theme, lang: e.lang }, photos });
   });
   route('GET', '/api/display/:token/photo/:id', PUBLIC, ({ res, params, ip }) => {
     const e = eventByFeed(ip, params.token);
-    const p = row('SELECT web_path FROM photos WHERE id = ? AND event_id = ? AND web_path IS NOT NULL', params.id, e.id);
+    const p = row('SELECT web_path FROM photos WHERE id = ? AND event_id = ? AND web_path IS NOT NULL AND hidden = 0', params.id, e.id);
     if (!p) throw U.httpError(404, 'not_found');
     sendFile(res, photoAbs(p.web_path));
   });
@@ -563,8 +566,8 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif, look_filter, look_frame, look_stamp) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp,
     );
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -578,10 +581,10 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=?, look_filter=?, look_frame=?, look_stamp=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, params.id,
     );
-    for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom }); // live update for paired phones
+    for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom, look: { filter: v.lookFilter, frame: v.lookFrame, stamp: v.lookStamp }, title: v.name }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
     U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
   });
@@ -1067,6 +1070,7 @@ function createApp(overrides = {}) {
 
   // --- public share page for one session (only when the event has QR sharing on; unguessable token)
   route('GET', '/s/:token', page('session.html'), null);
+  route('GET', '/live/:token', page('live.html'), null); // TV display: slideshow or mosaic, secret address = the display feed token
   route('GET', '/api/s/:token', PUBLIC, ({ res, params }) => {
     const s = row('SELECT s.id AS id, s.strip_path AS strip_path, s.gif_path AS gif_path, s.created_at AS created_at, e.name AS name, e.lang AS lang, e.logo_file AS logo_file, e.theme AS theme, e.retention_days AS retention_days FROM sessions s JOIN events e ON e.id = s.event_id WHERE s.token = ?', params.token);
     if (!s) throw U.httpError(404, 'not_found');
@@ -1119,7 +1123,7 @@ function createApp(overrides = {}) {
       if (o && o.cid === cid) o.seen = Date.now();
       if (!hub.count(key)) hub.publish(`b:${booth.code}`, 'camera', { connected: false });
     });
-    Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang }, settings: { torch: booth.torch_mode, zoom: booth.zoom } });
+    Hub.send(ctx.res, 'hello', { event: { name: booth.name, shots: booth.shots, lang: booth.lang }, settings: { torch: booth.torch_mode, zoom: booth.zoom, look: lookOf(booth), title: booth.name } });
     hub.publish(`b:${booth.code}`, 'camera', { connected: true });
   });
 

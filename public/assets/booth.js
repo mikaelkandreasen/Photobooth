@@ -58,6 +58,7 @@
   const waiters = new Map();
   const previewImg = h('img', { class: 'preview', alt: '', hidden: true });
   const overlay = h('div', { class: 'overlay' });
+  if (event.look && Looks.FILTERS[event.look.filter]) previewImg.style.filter = Looks.FILTERS[event.look.filter]; // the preview already shows the colour look
 
   // Fullscreen stays on until it is switched off here (or with Esc): the gallery opens on top of the booth in this
   // same page, because opening another page would end fullscreen. The Admin button is hidden while fullscreen.

@@ -483,5 +483,22 @@
   "events.extras_hint": "Laves på booth-skærmen efter billederne. Gæsten får dem på delingssiden (kræver QR-deling) og i ZIP-filen.",
   "session.download_strip": "Download fotostrip",
   "session.download_gif": "Download GIF",
-  "gallery.strip": "Strip"
+  "gallery.strip": "Strip",
+  "look.title": "Billedlook: filter · ramme · stempel",
+  "look.hint": "Lægges på af telefonen på hvert billede (også originalen), så gæstens downloads har det. Booth-previewet viser farvefilteret. Ændringer gælder fra næste billede.",
+  "look.filter_none": "Intet filter",
+  "look.filter_bw": "Sort/hvid",
+  "look.filter_vintage": "Vintage",
+  "look.filter_warm": "Varm",
+  "look.filter_cool": "Kold",
+  "look.filter_vivid": "Levende",
+  "look.frame_none": "Ingen ramme",
+  "look.frame_white": "Hvid ramme",
+  "look.frame_black": "Sort ramme",
+  "look.frame_polaroid": "Polaroid med eventnavn",
+  "look.frame_gold": "Guldramme",
+  "look.stamp_none": "Ingen stempel",
+  "events.live_slides": "Åbn TV-slideshow",
+  "events.live_mosaic": "Åbn TV-mosaik",
+  "events.live_hint": "Åbn slideshow eller mosaik i TV'ets browser (fuld skærm med F11). Nye billeder dukker op på få sekunder, skjulte billeder vises aldrig. Adressen er hemmelig som feed-adressen: forny feedet for at lukke den."
 }
