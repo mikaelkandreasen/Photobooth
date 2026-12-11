@@ -3,7 +3,7 @@
 // TV display for an event: ?mode=slides (default) or ?mode=mosaic, ?secs=8 seconds per slide.
 // Secret address = the event's display feed token. Reads only the visible (not hidden) web photos.
 (async () => {
-  const { h } = PB;
+  const { h, t } = PB;
   const token = location.pathname.split('/')[2];
   const q = new URLSearchParams(location.search);
   const mosaic = q.get('mode') === 'mosaic';
@@ -24,6 +24,7 @@
       document.title = `${d.event.name} – live`;
       if (d.event.logoUrl) stage.parentNode.append(h('img', { class: 'livelogo', src: d.event.logoUrl, alt: '' }));
     }
+    if (d.event.voting && !document.getElementById('voteqr')) { try { stage.parentNode.append(h('div', { id: 'voteqr', class: 'voteqr' }, h('img', { src: QR.svgUri(`${location.origin}/vote/${token}`), alt: '' }), h('p', {}, t('vote.scan')))); } catch { /* link too long */ } }
     const fresh = d.photos.filter((p) => !known.has(p.id));
     d.photos.forEach((p) => known.add(p.id));
     photos = d.photos;

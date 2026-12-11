@@ -282,6 +282,18 @@
     });
   }
 
+  // "Pick a challenge" step: one big button per task, or just a photo; resolves with the challenge id, '' for none, null for cancel
+  function pickChallenge() {
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => resolve(null), 60000);
+      const done = (v) => { clearTimeout(timer); resolve(v); };
+      setOverlay(h('div', { class: 'namebox' }, h('p', { class: 'hint' }, t('booth.challenge_pick')),
+        ...event.challenges.map((c) => h('p', {}, h('button', { type: 'button', class: 'big', onclick: () => done(c.id) }, c.title))),
+        h('p', {}, h('button', { type: 'button', onclick: () => done('') }, t('booth.challenge_none')), ' ', h('button', { type: 'button', onclick: () => done(null) }, t('common.cancel')))));
+      stage.replaceChildren(previewImg, overlay);
+    });
+  }
+
   async function runSession() {
     if (mode !== 'ready') return;
     setMode('run');
@@ -292,7 +304,13 @@
         guestName = await askName();
         if (guestName === null) { showReady(); return; }
       }
-      const s = await api(`/api/booth/${code}/sessions`, { method: 'POST', body: { guestName } });
+      let challengeId = '';
+      if (event.challenges && event.challenges.length) {
+        challengeId = await pickChallenge();
+        if (challengeId === null) { showReady(); return; }
+      }
+      const chosen = (event.challenges || []).find((c) => c.id === challengeId);
+      const s = await api(`/api/booth/${code}/sessions`, { method: 'POST', body: { guestName, challengeId } });
       session = s.sessionId;
       share = s.shareToken ? (s.shareUrl || `${location.origin}/s/${s.shareToken}`) : null;
       if (Number.isInteger(s.pressCount)) { presses = s.pressCount; updateCount(); }
@@ -301,7 +319,7 @@
       if (Number.isInteger(s.countdown)) event.countdown = s.countdown;
       for (let i = 1; i <= event.shots; i++) {
         await countdown(event.countdown, i);
-        setOverlay(h('div', { class: 'big' }, t('booth.smile')));
+        setOverlay(h('div', { class: 'big' }, t('booth.smile')), chosen ? h('p', { class: 'hint' }, chosen.title) : '');
         const wait = waitForPhoto(i, 90000);
         wait.catch(() => {});
         try {

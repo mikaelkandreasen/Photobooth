@@ -102,7 +102,8 @@ function createApp(overrides = {}) {
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
-    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif, look: lookOf(e), guestbook: !!e.guestbook,
+    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif, look: lookOf(e), guestbook: !!e.guestbook, voting: !!e.voting,
+    challenges: rows('SELECT id, title FROM challenges WHERE event_id = ? ORDER BY sort', e.id),
     saver: saverTimes(),
     displayFeed: !!e.display_token,
     pressCount: e.press_count || 0,
@@ -118,6 +119,18 @@ function createApp(overrides = {}) {
     if (!Number.isFinite(n) || n < 0 || n > 4102444800000) throw U.httpError(400, 'invalid_time');
     return Math.round(n);
   };
+  // keeps the id of a challenge whose title is unchanged (so its votes stay); null = leave the list alone
+  function setChallenges(eventId, titles) {
+    if (!titles) return;
+    const old = rows('SELECT id, title FROM challenges WHERE event_id = ?', eventId);
+    const keep = new Set();
+    titles.forEach((title, i) => {
+      const hit = old.find((o) => o.title === title);
+      if (hit) { keep.add(hit.id); run('UPDATE challenges SET sort = ? WHERE id = ?', i, hit.id); }
+      else { const id = U.uuid(); keep.add(id); run('INSERT INTO challenges (id, event_id, title, sort) VALUES (?,?,?,?)', id, eventId, title, i); }
+    });
+    for (const o of old) if (!keep.has(o.id)) { run('DELETE FROM votes WHERE challenge_id = ?', o.id); run('UPDATE sessions SET challenge_id = NULL WHERE challenge_id = ?', o.id); run('DELETE FROM challenges WHERE id = ?', o.id); }
+  }
   function parseEventInput(b) {
     const name = String(b.name ?? '').trim();
     if (!name || name.length > 100) throw U.httpError(400, 'invalid_name');
@@ -143,7 +156,8 @@ function createApp(overrides = {}) {
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
       qrShare: b.qrShare ? 1 : 0, moderate: b.moderate ? 1 : 0, askName: b.askName ? 1 : 0, makeStrip: b.makeStrip ? 1 : 0, makeGif: b.makeGif ? 1 : 0,
-      guestbook: b.guestbook ? 1 : 0,
+      guestbook: b.guestbook ? 1 : 0, voting: b.voting ? 1 : 0,
+      challenges: Array.isArray(b.challenges) ? [...new Set(b.challenges.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 12) : null,
       lookFilter: LOOK.filter.includes(b.look?.filter) ? b.look.filter : 'none', lookFrame: LOOK.frame.includes(b.look?.frame) ? b.look.frame : 'none', lookStamp: LOOK.stamp.includes(b.look?.stamp) ? b.look.stamp : 'none',
       ownerEmail, backup: b.backup === undefined ? 1 : (b.backup ? 1 : 0),
       theme: b.theme === undefined || b.theme === null ? 'default' : (Themes.ids.includes(b.theme) ? b.theme : (() => { throw U.httpError(400, 'invalid_theme'); })()),
@@ -366,7 +380,7 @@ function createApp(overrides = {}) {
     const limit = Math.min(Math.max(Number(query.get('limit')) || 40, 1), 300);
     const photos = rows('SELECT p.id AS id, s.created_at AS created_at FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0 ORDER BY s.created_at DESC, p.idx LIMIT ?', e.id, limit)
       .map((p) => ({ id: p.id, createdAt: p.created_at }));
-    U.sendJson(res, 200, { event: { name: e.name, logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null, theme: eventOut(e).theme, lang: e.lang }, photos });
+    U.sendJson(res, 200, { event: { name: e.name, logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null, theme: eventOut(e).theme, lang: e.lang, voting: !!e.voting && rows('SELECT id FROM challenges WHERE event_id = ? LIMIT 1', e.id).length > 0 }, photos });
   });
   route('GET', '/api/display/:token/photo/:id', PUBLIC, ({ res, params, ip }) => {
     const e = eventByFeed(ip, params.token);
@@ -567,9 +581,10 @@ function createApp(overrides = {}) {
     const v = parseEventInput(await U.readJson(req));
     const id = U.uuid();
     run(
-      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif, look_filter, look_frame, look_stamp, guestbook) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook,
+      'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif, look_filter, look_frame, look_stamp, guestbook, voting) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+      id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook, v.voting,
     );
+    setChallenges(id, v.challenges);
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
   });
@@ -582,9 +597,10 @@ function createApp(overrides = {}) {
     if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
     const v = parseEventInput(await U.readJson(req));
     run(
-      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=?, look_filter=?, look_frame=?, look_stamp=?, guestbook=? WHERE id=?',
-      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook, params.id,
+      'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=?, look_filter=?, look_frame=?, look_stamp=?, guestbook=?, voting=? WHERE id=?',
+      v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook, v.voting, params.id,
     );
+    setChallenges(params.id, v.challenges);
     for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom, look: { filter: v.lookFilter, frame: v.lookFrame, stamp: v.lookStamp }, title: v.name }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
     U.sendJson(res, 200, eventOut(row('SELECT * FROM events WHERE id = ?', params.id)));
@@ -627,9 +643,9 @@ function createApp(overrides = {}) {
   route('GET', '/api/events/:id/gallery', ADMIN, ({ res, params }) => {
     const e = row('SELECT * FROM events WHERE id = ?', params.id);
     if (!e) throw U.httpError(404, 'not_found');
-    const sessions = rows('SELECT id, created_at, guest_name, message, strip_path, gif_path FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
+    const sessions = rows('SELECT id, created_at, guest_name, message, challenge_id, strip_path, gif_path FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
       .map((s) => ({
-        id: s.id, guestName: s.guest_name || null, message: s.message || null, strip: !!s.strip_path, gif: !!s.gif_path,
+        id: s.id, guestName: s.guest_name || null, message: s.message || null, challenge: s.challenge_id ? (row('SELECT title FROM challenges WHERE id = ?', s.challenge_id) || {}).title || null : null, strip: !!s.strip_path, gif: !!s.gif_path,
         createdAt: s.created_at,
         emailsSent: row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n,
         photos: rows('SELECT id, idx, web_bytes, orig_bytes, orig_w, orig_h, orig_path, hidden, favorite FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id)
@@ -733,9 +749,11 @@ function createApp(overrides = {}) {
     const now = Date.now();
     if ((booth.starts_at && now < booth.starts_at) || (booth.ends_at && now > booth.ends_at)) throw U.httpError(403, 'event_closed');
     const id = U.uuid();
-    const guestName = booth.ask_name ? String(((await U.readJson(req).catch(() => ({}))) || {}).guestName ?? '').trim().slice(0, 60) || null : null;
+    const body = (await U.readJson(req).catch(() => ({}))) || {};
+    const guestName = booth.ask_name ? String(body.guestName ?? '').trim().slice(0, 60) || null : null;
+    const challengeId = body.challengeId && row('SELECT id FROM challenges WHERE id = ? AND event_id = ?', String(body.challengeId), booth.id) ? String(body.challengeId) : null;
     const shareToken = booth.qr_share ? U.token(16) : null;
-    run('INSERT INTO sessions (id, event_id, created_at, token, guest_name) VALUES (?,?,?,?,?)', id, booth.id, now, shareToken, guestName);
+    run('INSERT INTO sessions (id, event_id, created_at, token, guest_name, challenge_id) VALUES (?,?,?,?,?,?)', id, booth.id, now, shareToken, guestName, challengeId);
     run('UPDATE events SET press_count = press_count + 1 WHERE id = ?', booth.id);
     const pressCount = row('SELECT press_count FROM events WHERE id = ?', booth.id).press_count;
     U.sendJson(res, 201, { sessionId: id, shots: booth.shots, countdown: booth.countdown, pressCount, shareToken, shareUrl: shareToken && cfg.publicUrl ? `${cfg.publicUrl}/s/${shareToken}` : null });
@@ -786,6 +804,44 @@ function createApp(overrides = {}) {
     const rel = s && (params.kind === 'strip' ? s.strip_path : params.kind === 'gif' ? s.gif_path : null);
     if (!rel) throw U.httpError(404, 'not_found');
     sendFile(res, photoAbs(rel), { download: true, name: params.kind === 'strip' ? 'photo-strip.jpg' : 'photo-animation.gif' });
+  });
+  // ---- voting: public page behind the display feed token; one vote per challenge and voter (a browser id), changeable
+  const voteLimiter = limiterFor(60, 60 * 1000);
+  const entriesOf = (eventId) => {
+    const out = [];
+    for (const c of rows('SELECT id, title FROM challenges WHERE event_id = ? ORDER BY sort', eventId)) {
+      const entries = rows('SELECT s.id AS sid, s.guest_name AS name, (SELECT p.id FROM photos p WHERE p.session_id = s.id AND p.web_path IS NOT NULL AND p.hidden = 0 ORDER BY p.idx LIMIT 1) AS photo, (SELECT COUNT(*) FROM votes v WHERE v.session_id = s.id AND v.challenge_id = ?) AS votes FROM sessions s WHERE s.event_id = ? AND s.challenge_id = ? ORDER BY s.created_at', c.id, eventId, c.id).filter((x) => x.photo);
+      out.push({ id: c.id, title: c.title, entries });
+    }
+    return out;
+  };
+  route('GET', '/api/vote/:token', PUBLIC, ({ res, params, query, ip }) => {
+    const e = eventByFeed(ip, params.token);
+    const voter = String(query.get('v') || '').slice(0, 64);
+    const mine = voter ? rows('SELECT challenge_id, session_id FROM votes WHERE voter = ? AND challenge_id IN (SELECT id FROM challenges WHERE event_id = ?)', voter, e.id) : [];
+    U.sendJson(res, 200, {
+      event: { name: e.name, lang: e.lang, theme: eventOut(e).theme, logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null, voting: !!e.voting },
+      challenges: entriesOf(e.id).map((c) => ({ id: c.id, title: c.title, entries: c.entries.map((x) => ({ sessionId: x.sid, name: x.name, photoId: x.photo })) })),
+      mine: Object.fromEntries(mine.map((m) => [m.challenge_id, m.session_id])),
+    });
+  });
+  route('POST', '/api/vote/:token', PUBLIC, async ({ req, res, params, ip }) => {
+    if (voteLimiter.blocked(ip)) throw U.httpError(429, 'too_many_attempts');
+    voteLimiter.record(ip);
+    const e = eventByFeed(ip, params.token);
+    if (!e.voting) throw U.httpError(403, 'voting_closed');
+    const b = (await U.readJson(req)) || {};
+    const voter = String(b.voter || '');
+    if (!/^[A-Za-z0-9_-]{16,64}$/.test(voter)) throw U.httpError(400, 'invalid_voter');
+    const s = row('SELECT id, challenge_id FROM sessions WHERE id = ? AND event_id = ? AND challenge_id IS NOT NULL', String(b.sessionId), e.id);
+    if (!s) throw U.httpError(404, 'not_found');
+    run('INSERT INTO votes (challenge_id, voter, session_id, created_at) VALUES (?,?,?,?) ON CONFLICT(challenge_id, voter) DO UPDATE SET session_id = excluded.session_id, created_at = excluded.created_at', s.challenge_id, voter, s.id, Date.now());
+    U.sendJson(res, 200, { ok: true, challengeId: s.challenge_id, sessionId: s.id });
+  });
+  route('GET', '/vote/:token', page('vote.html'), null);
+  route('GET', '/api/events/:id/challenge-results', ADMIN, ({ res, params }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    U.sendJson(res, 200, { challenges: entriesOf(params.id).map((c) => ({ id: c.id, title: c.title, entries: c.entries.map((x) => ({ sessionId: x.sid, name: x.name, photoId: x.photo, votes: x.votes })).sort((a, b) => b.votes - a.votes) })) });
   });
   route('POST', '/api/booth/:code/sessions/:sid/message', BOOTH_CODE, async ({ req, res, params }) => {
     const booth = boothByCode(params.code);

@@ -4,6 +4,15 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.21.0
+
+Fifth release of the review backlog: photo challenges.
+
+- **Challenges per event:** up to 12 tasks (one per line in Edit event), e.g. "Funniest grimace". The booth offers them before the countdown (or "Just a photo"); the chosen task shows while the guest poses and in the admin gallery.
+- **Voting:** a public vote page `/vote/<display feed token>`; one vote per challenge per phone (changeable), switched on/off with "Voting is open". The TV slideshow/mosaic shows a "Scan and vote" QR code while voting is open. Hidden photos are never shown there.
+- **Results:** the event gallery shows each challenge's entries ranked by votes (🏆 for the leader). Renaming a challenge starts it fresh; an unchanged title keeps its votes; removing one drops its votes.
+- Needs the display feed to be switched on for the event. Migration 17.
+
 ## 0.20.0
 
 Fourth release of the review backlog: guestbook, album, restore test and GDPR notes.

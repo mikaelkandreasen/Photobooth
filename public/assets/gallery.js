@@ -17,6 +17,15 @@
     try { await api(`/api/photos/${p.id}/flags`, { method: 'PUT', body: patch }); load(); } catch (ex) { alert(errorText(ex)); }
   }
 
+  async function results() {
+    const box = document.getElementById('results');
+    if (!box) return;
+    let r; try { r = await api(`/api/events/${eventId}/challenge-results`); } catch { return; }
+    box.replaceChildren(...(r.challenges.some((c) => c.entries.length) ? [h('h2', {}, t('gallery.results')), ...r.challenges.map((c) => h('div', { class: 'card' }, h('h3', {}, c.title),
+      c.entries.length ? h('div', { class: 'thumbs' }, c.entries.map((e, i) => h('figure', {}, h('img', { src: `/api/photos/${e.photoId}/web`, alt: '', loading: 'lazy' }),
+        h('figcaption', {}, `${i === 0 && e.votes ? '🏆 ' : ''}${e.name || t('gallery.guest')} · ${t('gallery.votes', { n: e.votes })}`)))) : h('p', { class: 'muted' }, t('vote.no_entries'))))] : []));
+  }
+
   async function load() {
     let data;
     try { data = await api(`/api/events/${eventId}/gallery`); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
@@ -29,8 +38,10 @@
         h('label', {}, h('input', { type: 'checkbox', checked: filt.fav, onchange: (e) => { filt.fav = e.target.checked; render(data); } }), ' ★ ', t('gallery.only_fav')),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.hidden, onchange: (e) => { filt.hidden = e.target.checked; render(data); } }), ' ', t('gallery.only_hidden'))),
       h('div', { id: 'sessions' }),
+      h('div', { id: 'results' }),
     );
     render(data);
+    results();
   }
 
   function render(data) {
@@ -41,7 +52,7 @@
       ...(sessions.length
         ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },
           h('div', { class: 'row between' },
-            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''}${s.message ? ` · “${s.message}”` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
+            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''}${s.challenge ? ` · 🎯 ${s.challenge}` : ''}${s.message ? ` · “${s.message}”` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
             h('span', {}, s.strip ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/strip` }, t('gallery.strip')), ' '] : '', s.gif ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/gif` }, 'GIF'), ' '] : '', h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
               h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete')))),
           h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', { style: p.hidden ? 'opacity:.45' : '' },

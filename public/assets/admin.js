@@ -31,9 +31,9 @@
     on.addEventListener('click', async () => { try { show((await api(`/api/events/${ev.id}/display`, { method: 'POST', body: {} })).path); msg.textContent = t('events.feed_made'); } catch (e) { msg.textContent = errorText(e); } });
     off.addEventListener('click', async () => { try { show((await api(`/api/events/${ev.id}/display`, { method: 'DELETE' })).path); msg.textContent = t('events.feed_closed'); } catch (e) { msg.textContent = errorText(e); } });
     api(`/api/events/${ev.id}/display`).then((r) => show(r.path)).catch(() => show(null));
-    const links = h('p', { hidden: true }, h('a', { class: 'btn', target: '_blank', rel: 'noopener' }, t('events.live_slides')), ' ', h('a', { class: 'btn', target: '_blank', rel: 'noopener' }, t('events.live_mosaic')));
+    const links = h('p', { hidden: true }, h('a', { class: 'btn', target: '_blank', rel: 'noopener' }, t('events.live_slides')), ' ', h('a', { class: 'btn', target: '_blank', rel: 'noopener' }, t('events.live_mosaic')), ' ', h('a', { class: 'btn', target: '_blank', rel: 'noopener' }, t('events.vote_page')));
     const show0 = show;
-    show = (path) => { show0(path); links.hidden = !path; if (path) { const tok = path.split('/')[3]; links.children[0].href = `/live/${tok}`; links.children[1].href = `/live/${tok}?mode=mosaic`; } };
+    show = (path) => { show0(path); links.hidden = !path; if (path) { const tok = path.split('/')[3]; links.children[0].href = `/live/${tok}`; links.children[1].href = `/live/${tok}?mode=mosaic`; links.children[2].href = `/vote/${tok}`; } };
     return [h('label', {}, t('events.feed')), h('p', { class: 'muted' }, t('events.feed_hint')), out, links, h('p', { class: 'muted' }, t('events.live_hint')), h('div', { class: 'row' }, on, off), msg];
   }
 
@@ -78,6 +78,8 @@
       lookF: h('select', { id: 'f-lookf' }, Object.keys(Looks.FILTERS).map((k) => h('option', { value: k, selected: (ev?.look?.filter || 'none') === k }, t(`look.filter_${k}`)))),
       lookR: h('select', { id: 'f-lookr' }, Looks.FRAMES.map((k) => h('option', { value: k, selected: (ev?.look?.frame || 'none') === k }, t(`look.frame_${k}`)))),
       lookS: h('select', { id: 'f-looks' }, Object.keys(Looks.STAMPS).map((k) => h('option', { value: k, selected: (ev?.look?.stamp || 'none') === k }, k === 'none' ? t('look.stamp_none') : Looks.STAMPS[k]))),
+      chal: h('textarea', { id: 'f-chal', rows: 4, maxlength: 1500, placeholder: t('events.challenges_example') }, (ev?.challenges || []).map((c) => c.title).join('\n')),
+      voting: h('input', { id: 'f-voting', type: 'checkbox', checked: ev ? ev.voting : false }),
       gb: h('input', { id: 'f-gb', type: 'checkbox', checked: ev ? ev.guestbook : false }),
       strip: h('input', { id: 'f-strip', type: 'checkbox', checked: ev ? ev.makeStrip : false }),
       gif: h('input', { id: 'f-gif', type: 'checkbox', checked: ev ? ev.makeGif : false }),
@@ -157,6 +159,9 @@
       h('label', { class: 'check', for: 'f-strip' }, f.strip, h('span', {}, t('events.make_strip'))),
       h('label', { class: 'check', for: 'f-gif' }, f.gif, h('span', {}, t('events.make_gif'))),
       h('p', { class: 'muted' }, t('events.extras_hint')),
+      h('label', { for: 'f-chal' }, t('events.challenges')), f.chal,
+      h('label', { class: 'check', for: 'f-voting' }, f.voting, h('span', {}, t('events.voting'))),
+      h('p', { class: 'muted' }, t('events.challenges_hint')),
       h('label', { class: 'check', for: 'f-gb' }, f.gb, h('span', {}, t('events.guestbook'))),
       h('p', { class: 'muted' }, t('events.guestbook_hint')),
       h('label', { class: 'check', for: 'f-askname' }, f.askname, h('span', {}, t('events.ask_name'))),
@@ -182,7 +187,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, guestbook: f.gb.checked, look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, guestbook: f.gb.checked, voting: f.voting.checked, challenges: f.chal.value.split('\n'), look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

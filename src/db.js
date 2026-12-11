@@ -187,6 +187,27 @@ const MIGRATIONS = [
     sql: `ALTER TABLE sessions ADD COLUMN message TEXT;
     ALTER TABLE events ADD COLUMN guestbook INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    version: 17,
+    // photo challenges: tasks per event, a session can answer one, guests vote (one vote per challenge and voter)
+    sql: `CREATE TABLE challenges (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      sort INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX challenges_event ON challenges (event_id, sort);
+    ALTER TABLE sessions ADD COLUMN challenge_id TEXT;
+    ALTER TABLE events ADD COLUMN voting INTEGER NOT NULL DEFAULT 0;
+    CREATE TABLE votes (
+      challenge_id TEXT NOT NULL,
+      voter TEXT NOT NULL,
+      session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+      created_at INTEGER NOT NULL,
+      PRIMARY KEY (challenge_id, voter)
+    );
+    CREATE INDEX votes_session ON votes (session_id);`,
+  },
 ];
 
 function migrate(db, file) {
