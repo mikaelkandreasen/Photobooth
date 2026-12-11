@@ -132,6 +132,52 @@ async function runDbBackup({ db, cfg, now = Date.now() }) {
   return summary;
 }
 
+// Restore test: fetches the newest database copy back from the remote, unpacks it, opens it read-only and checks it.
+// Proves that the backups on Jottacloud are really usable, not just present.
+let restoreRunning = false;
+async function restoreTest({ db, cfg, now = Date.now() }) {
+  if (restoreRunning) return { ok: false, error: 'already_running' };
+  restoreRunning = true;
+  const res = { at: now, ok: false, error: null, file: null, integrity: null, events: 0, sessions: 0, photos: 0, liveEvents: 0, livePhotos: 0 };
+  const dir = path.join(cfg.dataDir, 'backup-db-restore');
+  try {
+    if (!cfg.rcloneUrl || !cfg.rcloneDbRemote) throw new Error('not_configured');
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.mkdirSync(dir, { recursive: true });
+    await rc(cfg, 'sync/copy', { srcFs: cfg.rcloneDbRemote, dstFs: `${cfg.rcloneDbSrc}-restore`, _async: false });
+    const files = fs.readdirSync(dir).filter((n) => DB_FILE.test(n)).sort();
+    if (!files.length) throw new Error('no_backup_found');
+    res.file = files[files.length - 1];
+    const sqlite = path.join(dir, 'restored.sqlite');
+    fs.writeFileSync(sqlite, zlib.gunzipSync(fs.readFileSync(path.join(dir, res.file))));
+    const { DatabaseSync } = require('node:sqlite');
+    const copy = new DatabaseSync(sqlite, { readOnly: true });
+    try {
+      res.integrity = copy.prepare('PRAGMA integrity_check').get().integrity_check;
+      res.events = copy.prepare('SELECT COUNT(*) AS n FROM events').get().n;
+      res.sessions = copy.prepare('SELECT COUNT(*) AS n FROM sessions').get().n;
+      res.photos = copy.prepare('SELECT COUNT(*) AS n FROM photos').get().n;
+    } finally { copy.close(); }
+    res.liveEvents = db.prepare('SELECT COUNT(*) AS n FROM events').get().n;
+    res.livePhotos = db.prepare('SELECT COUNT(*) AS n FROM photos').get().n;
+    if (res.integrity !== 'ok') throw new Error(`integrity: ${res.integrity}`);
+    res.ok = true;
+    audit(db, 'system', null, 'restore_test_ok', { file: res.file, events: res.events, photos: res.photos });
+  } catch (err) {
+    res.error = err.message;
+    audit(db, 'system', null, 'restore_test_failed', { error: String(err.message).slice(0, 300) });
+    const to = cfg.backupAlertEmail || cfg.adminEmail;
+    if (err.message !== 'not_configured' && to) {
+      await send(db, cfg, to, { subject: 'Photobooth restore test failed', text: `The restore test of the database backup failed: ${err.message}`, html: `<p>The restore test of the database backup failed: ${esc(err.message)}</p>` }, 'restore_test_failed');
+    }
+  } finally {
+    restoreRunning = false;
+    fs.rmSync(dir, { recursive: true, force: true });
+    setSetting(db, 'restore_test_last', JSON.stringify(res));
+  }
+  return res;
+}
+
 // due when no successful copy exists yet, or the last one is a week old (a failed attempt is retried the next day)
 const dbBackupDue = (db, now = Date.now()) => { const last = Number(getSetting(db, 'dbbackup_last_ok') || 0); return !last || now - last >= 7 * DAY - 3600000; };
 
@@ -246,6 +292,7 @@ async function dailyJob(ctx) {
   ctx.db.prepare('DELETE FROM admin_logins WHERE started_at < ?').run(Date.now() - 365 * DAY); // login history is kept for a year
   if (ctx.cfg.rcloneUrl) out.backup = await runBackup(ctx);
   if (ctx.cfg.rcloneUrl && ctx.cfg.rcloneDbRemote && dbBackupDue(ctx.db)) out.dbBackup = await runDbBackup(ctx);
+  try { const lt = JSON.parse(getSetting(ctx.db, 'restore_test_last') || 'null'); if (ctx.cfg.rcloneUrl && ctx.cfg.rcloneDbRemote && (!lt || Date.now() - lt.at >= 30 * DAY) && out.dbBackup?.ok !== false) out.restore = await restoreTest(ctx); } catch (err) { console.error('[restore-test]', err); }
   out.notices = await expiryNotices(ctx);
   return out;
 }
@@ -266,4 +313,4 @@ function startScheduler({ db, cfg }) {
   return () => clearInterval(timer);
 }
 
-module.exports = { runDbBackup, dbBackupDue, isDbRunning, heartbeat, buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };
+module.exports = { restoreTest, runDbBackup, dbBackupDue, isDbRunning, heartbeat, buildMirror, runBackup, expiryNotices, dailyJob, startScheduler, isRunning, getSetting };

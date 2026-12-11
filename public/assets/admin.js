@@ -78,6 +78,7 @@
       lookF: h('select', { id: 'f-lookf' }, Object.keys(Looks.FILTERS).map((k) => h('option', { value: k, selected: (ev?.look?.filter || 'none') === k }, t(`look.filter_${k}`)))),
       lookR: h('select', { id: 'f-lookr' }, Looks.FRAMES.map((k) => h('option', { value: k, selected: (ev?.look?.frame || 'none') === k }, t(`look.frame_${k}`)))),
       lookS: h('select', { id: 'f-looks' }, Object.keys(Looks.STAMPS).map((k) => h('option', { value: k, selected: (ev?.look?.stamp || 'none') === k }, k === 'none' ? t('look.stamp_none') : Looks.STAMPS[k]))),
+      gb: h('input', { id: 'f-gb', type: 'checkbox', checked: ev ? ev.guestbook : false }),
       strip: h('input', { id: 'f-strip', type: 'checkbox', checked: ev ? ev.makeStrip : false }),
       gif: h('input', { id: 'f-gif', type: 'checkbox', checked: ev ? ev.makeGif : false }),
       mod: h('input', { id: 'f-mod', type: 'checkbox', checked: ev ? ev.moderate : false }),
@@ -87,7 +88,7 @@
     };
     // Presets only fill in a new event's form; every value stays editable
     const PRESETS = {
-      wedding: { shots: 3, countdown: 4, retention: 60, theme: 'wedding', qr: true, gal: true, askname: true, mod: false, strip: true },
+      wedding: { shots: 3, countdown: 4, retention: 60, theme: 'wedding', qr: true, gal: true, askname: true, mod: false, strip: true, gb: true },
       birthday: { shots: 3, countdown: 3, retention: 30, theme: 'birthday', qr: true, gal: true, askname: false, mod: false },
       confirmation: { shots: 3, countdown: 3, retention: 30, theme: 'confirmation', qr: true, gal: true, askname: true, mod: false },
       corporate: { shots: 1, countdown: 3, retention: 14, theme: 'default', qr: true, gal: false, askname: false, mod: true },
@@ -100,7 +101,7 @@
       const p = PRESETS[presetSel.value];
       if (!p) return;
       f.shots.value = p.shots; f.countdown.value = p.countdown; f.retention.value = p.retention;
-      f.qr.checked = p.qr; f.gal.checked = p.gal; f.askname.checked = p.askname; f.mod.checked = p.mod; f.strip.checked = !!p.strip; f.gif.checked = !!p.gif;
+      f.qr.checked = p.qr; f.gal.checked = p.gal; f.askname.checked = p.askname; f.mod.checked = p.mod; f.gb.checked = !!p.gb; f.strip.checked = !!p.strip; f.gif.checked = !!p.gif;
       const r = document.querySelector(`input[name=theme][value="${p.theme}"]`); if (r) r.checked = true;
     });
     const err = h('p', { class: 'error', role: 'alert' });
@@ -156,6 +157,8 @@
       h('label', { class: 'check', for: 'f-strip' }, f.strip, h('span', {}, t('events.make_strip'))),
       h('label', { class: 'check', for: 'f-gif' }, f.gif, h('span', {}, t('events.make_gif'))),
       h('p', { class: 'muted' }, t('events.extras_hint')),
+      h('label', { class: 'check', for: 'f-gb' }, f.gb, h('span', {}, t('events.guestbook'))),
+      h('p', { class: 'muted' }, t('events.guestbook_hint')),
       h('label', { class: 'check', for: 'f-askname' }, f.askname, h('span', {}, t('events.ask_name'))),
       h('label', { class: 'check', for: 'f-mod' }, f.mod, h('span', {}, t('events.moderate'))),
       h('p', { class: 'muted' }, t('events.moderate_hint')),
@@ -179,7 +182,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, guestbook: f.gb.checked, look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

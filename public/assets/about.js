@@ -78,7 +78,13 @@
       nodes.push(h('p', {}, h('button', { type: 'button', disabled: d.running, onclick: async () => {
         try { await api('/api/backup/db/run', { method: 'POST', body: {} }); } catch (ex) { alert(errorText(ex)); }
         await renderBackup();
-      } }, t('dbbackup.run'))));
+      } }, t('dbbackup.run')), ' ', h('button', { type: 'button', onclick: async (ev) => {
+        ev.target.disabled = true; ev.target.textContent = t('restore.running');
+        try { await api('/api/backup/restore-test', { method: 'POST', body: {} }); } catch (ex) { alert(errorText(ex)); }
+        await renderBackup();
+      } }, t('restore.run'))));
+      const rt = d.restore;
+      nodes.push(rt ? h('p', { class: rt.ok ? 'ok' : 'error' }, (rt.ok ? '✓ ' : '✗ ') + (rt.ok ? t('restore.ok', { time: when(rt.at), file: rt.file, events: rt.events, photos: rt.photos }) : t('restore.fail', { time: when(rt.at), error: rt.error }))) : h('p', { class: 'muted' }, t('restore.never')), h('p', { class: 'muted' }, t('restore.hint')));
     }
     bk.replaceChildren(...nodes);
     if (st.running || (st.db && st.db.running)) setTimeout(renderBackup, 3000);

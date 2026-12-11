@@ -21,7 +21,7 @@
     let data;
     try { data = await api(`/api/events/${eventId}/gallery`); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
     main.replaceChildren(
-      h('div', { class: 'row between' }, h('span', {}), h('a', { class: 'btn', href: `/api/events/${eventId}/photos.zip` }, t('gallery.zip'))),
+      h('div', { class: 'row between' }, h('span', {}), h('span', {}, h('a', { class: 'btn', href: `/api/events/${eventId}/album`, target: '_blank', rel: 'noopener' }, t('gallery.album')), ' ', h('a', { class: 'btn', href: `/api/events/${eventId}/photos.zip` }, t('gallery.zip')))),
       h('h1', {}, data.event.logoUrl ? h('img', { class: 'event-logo', src: data.event.logoUrl, alt: '' }) : '', `${t('gallery.title')}: ${data.event.name}`),
       h('p', { class: 'muted' }, t('gallery.retention', { days: data.event.retentionDays })),
       h('div', { class: 'row' },
@@ -36,12 +36,12 @@
   function render(data) {
     const q = filt.q.trim().toLowerCase();
     const sessions = data.sessions.map((s) => ({ ...s, photos: s.photos.filter((p) => (!filt.fav || p.favorite) && (!filt.hidden || p.hidden)) }))
-      .filter((s) => s.photos.length && (!q || (s.guestName || '').toLowerCase().includes(q) || fmtTime(s.createdAt).toLowerCase().includes(q)));
+      .filter((s) => s.photos.length && (!q || (s.message || '').toLowerCase().includes(q) || (s.guestName || '').toLowerCase().includes(q) || fmtTime(s.createdAt).toLowerCase().includes(q)));
     document.getElementById('sessions').replaceChildren(
       ...(sessions.length
         ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },
           h('div', { class: 'row between' },
-            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
+            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''}${s.message ? ` · “${s.message}”` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
             h('span', {}, s.strip ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/strip` }, t('gallery.strip')), ' '] : '', s.gif ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/gif` }, 'GIF'), ' '] : '', h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
               h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete')))),
           h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', { style: p.hidden ? 'opacity:.45' : '' },

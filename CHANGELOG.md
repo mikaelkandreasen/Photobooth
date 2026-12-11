@@ -4,6 +4,16 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.20.0
+
+Fourth release of the review backlog: guestbook, album, restore test and GDPR notes.
+
+- **Digital guestbook:** optional per event. The result screen offers a greeting (max 300 characters); it is kept with the session, shown and searchable in the admin gallery. The wedding preset turns it on.
+- **Album:** "Album (print / PDF)" in the event gallery opens a printable page with cover (logo, name, date) and every visible photo session with guest name, time and greeting. Hidden photos are left out. Print to PDF from the browser. Everything is escaped.
+- **Restore test:** About > Backup > "Test restore now" fetches the newest database copy back from Jottacloud, unpacks it, runs an integrity check and counts events/sessions/photos, without touching the live database. It also runs once a month by itself and mails the alert address if it fails.
+- **GDPR:** the Privacy page now explains how deletion relates to the photo mirror (removed at the next daily backup) and to the weekly database copies (kept about 15 weeks, no photos).
+- Migration 16.
+
 ## 0.19.0
 
 Third release of the review backlog: photo look and TV display.

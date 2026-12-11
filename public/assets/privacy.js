@@ -29,5 +29,6 @@
           msg));
     } catch (ex) { out.replaceChildren(h('p', { class: 'error' }, errorText(ex))); }
   });
-  main.replaceChildren(h('h1', {}, t('privacy.title')), h('p', { class: 'muted' }, t('privacy.intro')), form, out);
+  main.replaceChildren(h('h1', {}, t('privacy.title')), h('p', { class: 'muted' }, t('privacy.intro')), form, out,
+    h('div', { class: 'card' }, h('h2', {}, t('privacy.backup_title')), h('ul', {}, ['privacy.b1', 'privacy.b2', 'privacy.b3', 'privacy.b4'].map((k) => h('li', {}, t(k))))));
 })();

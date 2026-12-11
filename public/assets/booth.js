@@ -353,6 +353,16 @@
         msg.textContent = errorText(ex);
       } finally { send.disabled = false; }
     });
+    let greeting = '';
+    if (event.guestbook) {
+      const ta = h('textarea', { maxlength: 300, rows: 2, class: 'greeting', placeholder: t('booth.greeting_placeholder'), 'aria-label': t('booth.greeting') });
+      const gm = h('span', { class: 'msg' });
+      const saveBtn = h('button', { type: 'button', onclick: async () => {
+        try { await api(`/api/booth/${code}/sessions/${session}/message`, { method: 'POST', body: { message: ta.value } }); gm.className = 'msg ok'; gm.textContent = t('booth.greeting_saved'); } catch (ex) { gm.className = 'msg error'; gm.textContent = errorText(ex); }
+      } }, t('booth.greeting_save'));
+      ta.addEventListener('focus', () => setTimeout(() => ta.scrollIntoView({ block: 'center', behavior: 'smooth' }), 300));
+      greeting = h('div', { class: 'greetbox' }, h('label', {}, t('booth.greeting')), ta, h('p', {}, saveBtn, ' ', gm));
+    }
     let qrBox = '';
     if (share) {
       try { qrBox = h('div', { class: 'qrbox' }, h('img', { src: QR.svgUri(share), alt: '' }), h('p', {}, t('booth.qr_title'))); } catch { /* link too long for the QR encoder: skip */ }
@@ -360,6 +370,7 @@
     stage.replaceChildren(
       h('h1', {}, t('booth.result.title')),
       h('div', { class: 'results' }, photos.map((p) => h('img', { src: `/p/${p.token}`, alt: '' }))),
+      greeting,
       h('div', { class: 'resultrow' }, form, qrBox),
       h('div', { class: 'row' },
         h('button', { type: 'button', onclick: retake }, t('booth.retake')),

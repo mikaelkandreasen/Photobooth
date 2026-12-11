@@ -353,3 +353,4 @@ body.live{margin:0;background:var(--bg,#0b1626);overflow:hidden;height:100vh}
 @keyframes pop{0%{transform:scale(1.8);z-index:5;box-shadow:0 0 40px #000}100%{transform:scale(1)}}
 .livelogo{position:fixed;top:1rem;left:1rem;max-height:12vh;max-width:30vw;z-index:10}
 .livewait{color:#fff;font-size:6rem;text-align:center;margin-top:30vh}
+.greetbox{max-width:36rem;margin:.5rem auto;text-align:center}.greetbox textarea{width:100%;font-size:1.2rem;padding:.5rem}

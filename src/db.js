@@ -181,6 +181,12 @@ const MIGRATIONS = [
     ALTER TABLE events ADD COLUMN look_frame TEXT NOT NULL DEFAULT 'none';
     ALTER TABLE events ADD COLUMN look_stamp TEXT NOT NULL DEFAULT 'none';`,
   },
+  {
+    version: 16,
+    // digital guestbook: a greeting per photo session
+    sql: `ALTER TABLE sessions ADD COLUMN message TEXT;
+    ALTER TABLE events ADD COLUMN guestbook INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 function migrate(db, file) {
