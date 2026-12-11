@@ -240,3 +240,7 @@ Leave `RCLONE_URL` empty to turn the whole backup off. Jottacloud then holds gue
 Done: GPS stripping, sign out all devices, health page, moderation, guest name, session ZIP, presets, camera test, photo strip, GIF/boomerang, filters/frames/stamps, TV slideshow/mosaic, guestbook, album, restore test, GDPR notes (result choice and auto-return already existed).
 Done as well: photo challenges with voting.
 Next: (7) printing as a separate service (skipped for now; needs the printer model and how it is connected), (10) AI studio (needs an external image service and a decision on privacy).
+
+## Big button
+
+Any USB/Bluetooth button that sends Enter or Space starts a photo on the booth screen (tested idea: Mikamax Big Enter Button). Plug it into the booth PC; no setup needed. On a programmable arcade button, set the key to Enter or Space.

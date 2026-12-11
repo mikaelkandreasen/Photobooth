@@ -130,7 +130,7 @@
   "events.booth_gallery": "Vis galleri på booth-skærmen",
   "events.booth_gallery_hint": "Gæster kan se eventets billeder på booth-skærmen (kun web-størrelse, ingen download eller sletning). Slå fra til private events.",
   "booth.take": "Tag billede",
-  "booth.ready_hint": "Tryk på den runde kameraknap for at tage et billede",
+  "booth.ready_hint": "Tryk på den runde kameraknap eller den store knap for at tage et billede",
   "camera.disconnect": "Afbryd",
   "camera.locked": "Boothen er allerede forbundet til en anden telefon. Vent lidt eller brug en ny kode.",
   "events.report": "Rapport",

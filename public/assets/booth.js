@@ -187,6 +187,17 @@
     show(cur); restart();
   }
   armSaver();
+  // A USB/Bluetooth "big button" that sends Enter or Space works like the round camera button. Registered before the
+  // pause screen's own key handler, so the press that wakes the pause screen only wakes it.
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat || (e.key !== 'Enter' && e.key !== ' ') || e.ctrlKey || e.altKey || e.metaKey) return;
+    if (saver || (galleryLayer && !galleryLayer.hidden) || (lightbox && !lightbox.hidden)) return;
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target && e.target.tagName) || '')) return;
+    e.preventDefault();
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); // a focused button must not also fire
+    if (mode === 'ready') runSession();
+    else if (mode === 'result') showReady();
+  }, true);
   document.addEventListener('keydown', (e) => {
     if (!lightbox || lightbox.hidden) return;
     if (e.key === 'Escape') lightbox.click();

@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.21.1
+
+- **Big button support:** a USB or Bluetooth button that sends Enter or Space (e.g. the Mikamax Big Enter Button) works like the round camera button on the booth: it starts a photo when the booth is ready and returns to the start screen from the result screen. It is ignored while typing in a field, while the gallery or a photo is open, and the press that wakes the pause screen only wakes it. A focused button on screen cannot also fire.
+
 ## 0.21.0
 
 Fifth release of the review backlog: photo challenges.
