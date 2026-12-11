@@ -2,6 +2,7 @@
 
 const http = require('node:http');
 const crypto = require('node:crypto');
+const { stripGps } = require('./exif');
 const fs = require('node:fs');
 const path = require('node:path');
 const { loadConfig } = require('./config');
@@ -383,6 +384,20 @@ function createApp(overrides = {}) {
     res.end(text);
   });
 
+  // Booth cookie of the request; invalid when it was issued before the last "sign out all devices"
+  const boothEventOf = (req) => {
+    const raw = U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE];
+    const id = auth.verifyBooth(raw);
+    if (!id) return null;
+    return auth.boothIssuedAt(raw) < Number(setting('devices_revoked_at') || 0) ? null : id;
+  };
+  route('POST', '/api/devices/revoke', ADMIN, ({ res, ip }) => {
+    const n = run('DELETE FROM booths').changes;
+    setSetting('devices_revoked_at', String(Date.now()));
+    audit(db, 'admin', ip, 'devices_revoked', { codes: n });
+    U.sendJson(res, 200, { ok: true });
+  });
+
   // --- admin login history (About > Logins): every login is recorded; last_seen_at moves while the session is used
   const lastTouch = new Map();
   function startAdminSession(req, ip, method) {
@@ -650,7 +665,7 @@ function createApp(overrides = {}) {
   route('GET', '/api/photos/:id/:variant', PUBLIC, ({ req, res, params, admin }) => {
     const p = row('SELECT * FROM photos WHERE id = ?', params.id);
     if (!p) throw U.httpError(404, 'not_found');
-    const boothEvent = auth.verifyBooth(U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE]);
+    const boothEvent = boothEventOf(req);
     const boothOk = params.variant === 'web' && boothEvent === p.event_id && row('SELECT booth_gallery FROM events WHERE id = ?', p.event_id)?.booth_gallery;
     if (!admin && !boothOk) throw U.httpError(401, 'unauthorized');
     if (params.variant === 'web') return sendFile(res, photoAbs(p.web_path));
@@ -888,7 +903,7 @@ function createApp(overrides = {}) {
   route('GET', '/api/backup/status', ADMIN, ({ res }) => {
     let last = null; try { last = JSON.parse(backup.getSetting(db, 'backup_last') || 'null'); } catch { /* ignore */ }
     let dbLast = null; try { dbLast = JSON.parse(backup.getSetting(db, 'dbbackup_last') || 'null'); } catch { /* ignore */ }
-    U.sendJson(res, 200, { configured: !!cfg.rcloneUrl, remote: cfg.rcloneRemote, time: cfg.backupTime, running: backup.isRunning(), last, db: { remote: cfg.rcloneDbRemote, keep: cfg.dbBackupKeep, running: backup.isDbRunning(), last: dbLast } });
+    U.sendJson(res, 200, { configured: !!cfg.rcloneUrl, weakPassword: cfg.rclonePass === 'change-me-backup', remote: cfg.rcloneRemote, time: cfg.backupTime, running: backup.isRunning(), last, db: { remote: cfg.rcloneDbRemote, keep: cfg.dbBackupKeep, running: backup.isDbRunning(), last: dbLast } });
   });
   route('POST', '/api/backup/run', ADMIN, ({ res, ip }) => {
     if (!cfg.rcloneUrl) throw U.httpError(409, 'backup_not_configured');
@@ -1012,7 +1027,7 @@ function createApp(overrides = {}) {
     const buf = await U.readBody(ctx.req, variant === 'web' ? cfg.maxWebBytes : cfg.maxOriginalBytes);
     if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
     const rel = path.join('photos', booth.id, p.session_id, `${p.id}-${variant}.jpg`);
-    storeJpeg(rel, buf);
+    storeJpeg(rel, stripGps(buf)); // the originals can be downloaded by guests and mirrored: no GPS position in them
     if (variant === 'web') {
       run('UPDATE photos SET web_path = ?, web_bytes = ? WHERE id = ?', rel, buf.length, p.id);
       hub.publish(`b:${booth.code}`, 'photo', { photoId: p.id, idx: p.idx, token: p.token });
@@ -1053,7 +1068,7 @@ function createApp(overrides = {}) {
       if (method !== 'GET' && !sameOrigin(req)) throw U.httpError(403, 'bad_origin');
       const admin = isAdmin(req);
       if (admin && r.opts.auth === 'admin') touchAdminSession(admin);
-      const boothEvent = auth.verifyBooth(U.parseCookies(req.headers.cookie)[auth.BOOTH_COOKIE]);
+      const boothEvent = boothEventOf(req);
       let allowed = true;
       if (r.opts.auth === 'admin') allowed = admin;
       else if (r.opts.auth === 'booth') allowed = admin || (!!boothEvent && boothEvent === r.opts.ev(params));

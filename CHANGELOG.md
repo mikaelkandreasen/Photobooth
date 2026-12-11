@@ -4,6 +4,15 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.16.0
+
+Security hardening after an external review of the project.
+
+- Originals no longer carry a GPS position: the GPS block of the EXIF data is zeroed when the phone uploads a photo (image data and orientation are untouched, no recompression).
+- About > Settings: "Sign out all devices" removes every pairing code and invalidates every booth cookie issued before. Booth screens are opened again from Events, phones are paired again.
+- About > Backup: a red warning while the backup service still uses the default password `change-me-backup`.
+- Tests for GPS stripping and for the sign-out of all devices.
+
 ## 0.15.0
 
 - **Display feed** (from the supplied patch, originally "0.12.0"): each event can have a secret, read-only feed of its web-sized photos (`/api/display/<secret>/photos` and `/photo/<id>`), made, renewed or turned off under *Edit event > Display feed*. Used by PartyHub's display page to show the photobooth pictures on a TV. No originals, emails or names are exposed; a new secret closes the old one. Migration 12 adds the column.

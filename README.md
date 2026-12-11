@@ -226,3 +226,11 @@ One-time setup:
 4. About > Jottacloud backup > "Run backup now" to test. The folder is `jotta:Photobooth` unless you set `RCLONE_REMOTE`.
 
 Leave `RCLONE_URL` empty to turn the whole backup off. Jottacloud then holds guests' photos too: keep it in mind in your privacy notice.
+
+## Security notes
+
+- **Bind address.** `compose.yaml` publishes the app on `${BIND_ADDRESS:-0.0.0.0}`. When Cloudflare Tunnel (`cloudflared`) runs on the same host, set `BIND_ADDRESS=127.0.0.1` so only the tunnel can reach the app. Leave it as is when cloudflared runs on another machine.
+- **Backup service password.** Set a long random `RCLONE_RC_PASS`; About > Backup warns while the default is in use.
+- **Guest-facing endpoints** (no admin login): `/s/:token`, `/o/:token`, `/p/:token` (unguessable tokens), `/api/camera/:code/*` and `/api/booth/:code/*` (pairing code, rate limited, uploads only fill slots issued by the booth, JPEG only, size limited), `/api/display/:token/*` (per-event secret, rate limited). Everything else needs the admin or booth cookie.
+- **Sign out all devices** (About > Settings) closes every pairing code and booth cookie at once.
+- **GPS.** Originals have the GPS block of their EXIF data zeroed on upload; other EXIF data (camera, time, orientation) is kept.

@@ -396,5 +396,11 @@
   "events.counter_now": "The booth screen shows {n} photo sessions.",
   "events.counter_reset": "Reset counter",
   "events.counter_confirm": "Set the photo session counter back to 0? The photos and sessions are not deleted.",
-  "events.counter_done": "The counter is now 0."
+  "events.counter_done": "The counter is now 0.",
+  "backup.weak_password": "The backup service still uses the default password (change-me-backup). Set a long, random RCLONE_RC_PASS in the stack's environment and deploy again.",
+  "settings.devices": "Booth screens and cameras",
+  "settings.devices_hint": "Closes every paired camera and every booth screen that is open. Booth screens must be opened again from the Events page, and phones must be paired again with the new code. Use it if a pairing code or a booth screen may have fallen into the wrong hands.",
+  "settings.devices_btn": "Sign out all devices",
+  "settings.devices_confirm": "Sign out all cameras and booth screens? A running event stops until the booth is opened and the phone paired again.",
+  "settings.devices_done": "All booth screens and cameras are signed out."
 }

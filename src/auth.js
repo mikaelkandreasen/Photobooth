@@ -46,6 +46,11 @@ function makeAuth({ adminPassword, sessionSecret }) {
     const body = `${eventId}.${Date.now() + BOOTH_TTL_MS}`;
     return `${body}.${sign(`booth:${body}`)}`;
   }
+  // when the booth cookie was issued (for "sign out all devices")
+  function boothIssuedAt(value) {
+    const exp = Number(String(value || '').split('.')[1]);
+    return Number.isFinite(exp) ? exp - BOOTH_TTL_MS : 0;
+  }
   function verifyBooth(value) {
     const parts = String(value || '').split('.');
     if (parts.length !== 3) return null;
@@ -74,7 +79,7 @@ function makeAuth({ adminPassword, sessionSecret }) {
     return Number(exp) > Date.now() ? id : null;
   }
 
-  return { newSid, issueTicket, verifyTicket, COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
+  return { boothIssuedAt, newSid, issueTicket, verifyTicket, COOKIE, BOOTH_COOKIE, checkPassword, issue, verify, cookieHeader, issueBooth, verifyBooth, boothCookieHeader };
 }
 
 module.exports = { makeAuth };

@@ -396,5 +396,11 @@
   "events.counter_now": "Booth-skærmen viser {n} fotosessioner.",
   "events.counter_reset": "Nulstil tæller",
   "events.counter_confirm": "Sæt tælleren for fotosessioner tilbage til 0? Billeder og sessioner slettes ikke.",
-  "events.counter_done": "Tælleren står nu på 0."
+  "events.counter_done": "Tælleren står nu på 0.",
+  "backup.weak_password": "Backup-tjenesten bruger stadig standardadgangskoden (change-me-backup). Sæt en lang, tilfældig RCLONE_RC_PASS i stackens miljø og deploy igen.",
+  "settings.devices": "Booth-skærme og kameraer",
+  "settings.devices_hint": "Lukker alle parrede kameraer og alle åbne booth-skærme. Booth-skærme skal åbnes igen fra Events-siden, og telefoner skal parres igen med den nye kode. Brug det, hvis en parringskode eller en booth-skærm kan være havnet de forkerte steder.",
+  "settings.devices_btn": "Log alle enheder ud",
+  "settings.devices_confirm": "Log alle kameraer og booth-skærme ud? Et kørende event står stille, til boothen er åbnet og telefonen parret igen.",
+  "settings.devices_done": "Alle booth-skærme og kameraer er logget ud."
 }

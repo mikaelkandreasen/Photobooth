@@ -68,6 +68,7 @@
         await renderBackup();
       } }, t('backup.run'))), h('p', { class: 'muted' }, t('backup.note')));
     }
+    if (st.configured && st.weakPassword) nodes.unshift(h('p', { class: 'error' }, '⚠ ' + t('backup.weak_password')));
     if (st.configured && st.db && st.db.remote) {
       const d = st.db;
       nodes.push(h('h3', {}, t('dbbackup.title')), h('p', { class: 'ok' }, '✓ ' + t('dbbackup.on', { remote: d.remote, keep: d.keep })));
@@ -179,6 +180,12 @@
       };
       const [idle, idleRow] = field('idleSec', t('settings.saver_idle'), t('settings.saver_idle_hint'));
       const [slide, slideRow] = field('slideSec', t('settings.saver_slide'), t('settings.saver_slide_hint'));
+      const devMsg = h('p', { class: 'muted' });
+      st.append(h('h3', {}, t('settings.devices')), h('p', { class: 'muted' }, t('settings.devices_hint')),
+        h('p', {}, h('button', { type: 'button', class: 'danger', onclick: async () => {
+          if (!confirm(t('settings.devices_confirm'))) return;
+          try { await api('/api/devices/revoke', { method: 'POST', body: {} }); devMsg.textContent = t('settings.devices_done'); } catch (ex) { devMsg.textContent = errorText(ex); }
+        } }, t('settings.devices_btn'))), devMsg);
       const msg = h('p', { class: 'muted' });
       st.append(h('p', { class: 'muted' }, t('settings.intro')), h('h3', {}, t('settings.saver')), idleRow, slideRow,
         h('p', {}, h('button', { class: 'primary', type: 'button', onclick: async () => {
