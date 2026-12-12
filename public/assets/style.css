@@ -355,3 +355,4 @@ body.live{margin:0;background:var(--bg,#0b1626);overflow:hidden;height:100vh}
 .livewait{color:#fff;font-size:6rem;text-align:center;margin-top:30vh}
 .greetbox{max-width:36rem;margin:.5rem auto;text-align:center}.greetbox textarea{width:100%;font-size:1.2rem;padding:.5rem}
 .voteqr{position:fixed;right:1rem;bottom:1rem;background:#fff;padding:.5rem;border-radius:.5rem;text-align:center;z-index:10;width:140px}.voteqr img{width:100%}.voteqr p{margin:.2rem 0 0;font:600 .8rem system-ui;color:#10264a}
+.dropzone{border:2px dashed #9fb0cc;text-align:center}.dropzone.over{background:#eef4ff;border-color:#2e5fd0}

@@ -4,6 +4,11 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.22.0
+
+- **Pre-load photos from the browser:** the event gallery has an upload box (drag and drop or choose files). Each picture becomes its own session marked "Uploaded", with a web copy (max 1920 px) and an original (the file itself when it is a JPEG, otherwise re-encoded), made in the browser, so JPEG, PNG, WebP and anything the browser can open works. Uploaded photos show in the booth gallery, on the pause screen, in the display feed and on the TV slideshow/mosaic like guest photos, can be hidden, favourited and deleted, but do not count as photo sessions and have no share link. GPS is stripped from JPEGs as for guest photos. Admin only; migration 18.
+- Test fix: an expiry-warning test depended on the date it was run.
+
 ## 0.21.1
 
 - **Big button support:** a USB or Bluetooth button that sends Enter or Space (e.g. the Mikamax Big Enter Button) works like the round camera button on the booth: it starts a photo when the booth is ready and returns to the start screen from the result screen. It is ignored while typing in a field, while the gallery or a photo is open, and the press that wakes the pause screen only wakes it. A focused button on screen cannot also fire.

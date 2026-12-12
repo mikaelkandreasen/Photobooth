@@ -643,9 +643,9 @@ function createApp(overrides = {}) {
   route('GET', '/api/events/:id/gallery', ADMIN, ({ res, params }) => {
     const e = row('SELECT * FROM events WHERE id = ?', params.id);
     if (!e) throw U.httpError(404, 'not_found');
-    const sessions = rows('SELECT id, created_at, guest_name, message, challenge_id, strip_path, gif_path FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
+    const sessions = rows('SELECT id, created_at, guest_name, message, challenge_id, uploaded, strip_path, gif_path FROM sessions WHERE event_id = ? ORDER BY created_at DESC LIMIT 300', params.id)
       .map((s) => ({
-        id: s.id, guestName: s.guest_name || null, message: s.message || null, challenge: s.challenge_id ? (row('SELECT title FROM challenges WHERE id = ?', s.challenge_id) || {}).title || null : null, strip: !!s.strip_path, gif: !!s.gif_path,
+        id: s.id, uploaded: !!s.uploaded, guestName: s.guest_name || null, message: s.message || null, challenge: s.challenge_id ? (row('SELECT title FROM challenges WHERE id = ?', s.challenge_id) || {}).title || null : null, strip: !!s.strip_path, gif: !!s.gif_path,
         createdAt: s.created_at,
         emailsSent: row("SELECT COUNT(*) AS n FROM email_log WHERE session_id = ? AND status IN ('sent','skipped')", s.id).n,
         photos: rows('SELECT id, idx, web_bytes, orig_bytes, orig_w, orig_h, orig_path, hidden, favorite FROM photos WHERE session_id = ? AND web_path IS NOT NULL ORDER BY idx', s.id)
@@ -961,6 +961,32 @@ ${sessions.map((s) => `<section class="entry"><h2>${esc(s.guest_name || (da ? 'E
   });
 
   // --- admin: download all photos of an event as one ZIP (originals where available)
+  // Pre-loading: the admin uploads photos in the browser; each becomes its own session without share link or counter.
+  route('POST', '/api/events/:id/uploads', ADMIN, ({ res, params }) => {
+    if (!row('SELECT id FROM events WHERE id = ?', params.id)) throw U.httpError(404, 'not_found');
+    const sid = U.uuid(); const photoId = U.uuid(); const now = Date.now();
+    run('INSERT INTO sessions (id, event_id, created_at, uploaded) VALUES (?,?,?,1)', sid, params.id, now);
+    run('INSERT INTO photos (id, session_id, event_id, idx, token, created_at) VALUES (?,?,?,?,?,?)', photoId, sid, params.id, 1, U.token(), now);
+    U.sendJson(res, 200, { sessionId: sid, photoId });
+  });
+  route('POST', '/api/events/:id/uploads/:photo', ADMIN, async (ctx) => {
+    const variant = ctx.query.get('variant');
+    if (variant !== 'web' && variant !== 'orig') throw U.httpError(400, 'invalid_variant');
+    const p = row('SELECT p.* FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.id = ? AND p.event_id = ? AND s.uploaded = 1', ctx.params.photo, ctx.params.id);
+    if (!p) throw U.httpError(404, 'unknown_photo');
+    if ((variant === 'web' && p.web_path) || (variant === 'orig' && p.orig_path)) throw U.httpError(409, 'already_uploaded');
+    const buf = await U.readBody(ctx.req, variant === 'web' ? cfg.maxWebBytes : cfg.maxOriginalBytes);
+    if (!U.isJpeg(buf)) throw U.httpError(400, 'not_jpeg');
+    const rel = path.join('photos', p.event_id, p.session_id, `${p.id}-${variant}.jpg`);
+    storeJpeg(rel, stripGps(buf));
+    if (variant === 'web') run('UPDATE photos SET web_path = ?, web_bytes = ? WHERE id = ?', rel, buf.length, p.id);
+    else {
+      const dim = (k) => { const n = parseInt(ctx.query.get(k), 10); return Number.isFinite(n) && n > 0 && n < 100000 ? n : null; };
+      run('UPDATE photos SET orig_path = ?, orig_bytes = ?, orig_w = ?, orig_h = ? WHERE id = ?', rel, buf.length, dim('w'), dim('h'), p.id);
+    }
+    if (variant === 'web') audit(db, 'admin', ctx.ip, 'photo_uploaded', { event: p.event_id, photo: p.id });
+    U.sendJson(ctx.res, 200, { ok: true });
+  });
   route('PUT', '/api/photos/:id/flags', ADMIN, async ({ req, res, params, ip }) => {
     const p = row('SELECT id, hidden, favorite FROM photos WHERE id = ?', params.id);
     if (!p) throw U.httpError(404, 'not_found');

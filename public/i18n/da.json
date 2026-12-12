@@ -536,5 +536,10 @@
   "vote.voted": "Din stemme",
   "vote.no_entries": "Der er endnu ingen billeder til denne udfordring.",
   "vote.none": "Der er endnu ingen udfordringer.",
-  "vote.scan": "Scan og stem"
+  "vote.scan": "Scan og stem",
+  "upload.title": "Upload billeder",
+  "upload.hint": "Tilføj billeder før eventet (eller når som helst). De vises i booth-galleriet, på pauseskærmen og på TV-skærmen som gæstebilleder. Træk dem hertil, eller vælg filer; JPEG, PNG, WebP og andre formater, din browser kan åbne.",
+  "upload.choose": "Vælg billeder…",
+  "upload.not_image": "ikke et billede",
+  "upload.badge": "Uploadet"
 }

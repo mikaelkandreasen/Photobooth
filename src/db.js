@@ -208,6 +208,11 @@ const MIGRATIONS = [
     );
     CREATE INDEX votes_session ON votes (session_id);`,
   },
+  {
+    version: 18,
+    // photos uploaded by the admin in the browser (pre-loaded for the gallery, pause screen and TV)
+    sql: `ALTER TABLE sessions ADD COLUMN uploaded INTEGER NOT NULL DEFAULT 0;`,
+  },
 ];
 
 function migrate(db, file) {

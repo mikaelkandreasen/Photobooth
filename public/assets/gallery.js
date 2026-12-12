@@ -26,6 +26,30 @@
         h('figcaption', {}, `${i === 0 && e.votes ? '🏆 ' : ''}${e.name || t('gallery.guest')} · ${t('gallery.votes', { n: e.votes })}`)))) : h('p', { class: 'muted' }, t('vote.no_entries'))))] : []));
   }
 
+  // Browser upload: every picture becomes a JPEG web copy (max 1920 px) and an original (the file itself when it is a JPEG)
+  async function uploadFiles(files, log) {
+    const jpeg = (cv, q) => new Promise((res) => cv.toBlob(res, 'image/jpeg', q));
+    const post = (url, blob) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body: blob }).then((r) => { if (!r.ok) throw new Error(String(r.status)); });
+    let ok = 0; const failed = [];
+    for (const f of files) {
+      const line = h('p', { class: 'muted' }, `${f.name} …`);
+      log.append(line);
+      try {
+        if (!f.type.startsWith('image/')) throw new Error(t('upload.not_image'));
+        const bmp = await createImageBitmap(f, { imageOrientation: 'from-image' });
+        const draw = (max) => { const s = Math.min(1, max / Math.max(bmp.width, bmp.height)); const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * s); cv.height = Math.round(bmp.height * s); cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height); return cv; };
+        const web = await jpeg(draw(1920), 0.85);
+        const orig = f.type === 'image/jpeg' && f.size <= 38 * 1024 * 1024 ? f : await jpeg(draw(8000), 0.92);
+        const w = bmp.width; const hh = bmp.height; bmp.close();
+        const slot = await api(`/api/events/${eventId}/uploads`, { method: 'POST', body: {} });
+        await post(`/api/events/${eventId}/uploads/${slot.photoId}?variant=web`, web);
+        await post(`/api/events/${eventId}/uploads/${slot.photoId}?variant=orig&w=${w}&h=${hh}`, orig);
+        line.textContent = `✓ ${f.name}`; ok++;
+      } catch (ex) { line.className = 'error'; line.textContent = `✗ ${f.name}: ${ex.message || ex}`; failed.push(line.textContent); }
+    }
+    return { ok, failed };
+  }
+
   async function load() {
     let data;
     try { data = await api(`/api/events/${eventId}/gallery`); } catch (ex) { main.replaceChildren(h('p', { class: 'error' }, errorText(ex))); return; }
@@ -33,6 +57,18 @@
       h('div', { class: 'row between' }, h('span', {}), h('span', {}, h('a', { class: 'btn', href: `/api/events/${eventId}/album`, target: '_blank', rel: 'noopener' }, t('gallery.album')), ' ', h('a', { class: 'btn', href: `/api/events/${eventId}/photos.zip` }, t('gallery.zip')))),
       h('h1', {}, data.event.logoUrl ? h('img', { class: 'event-logo', src: data.event.logoUrl, alt: '' }) : '', `${t('gallery.title')}: ${data.event.name}`),
       h('p', { class: 'muted' }, t('gallery.retention', { days: data.event.retentionDays })),
+      (() => {
+        const log = h('div', {});
+        const input = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true });
+        const drop = h('div', { class: 'card dropzone', tabindex: 0 }, h('strong', {}, t('upload.title')), h('p', { class: 'muted' }, t('upload.hint')),
+          h('button', { type: 'button', onclick: () => input.click() }, t('upload.choose')), input, log);
+        const go = async (files) => { const r = await uploadFiles([...files], log); if (r.ok) await load(); if (r.failed.length) alert(r.failed.join('\n')); };
+        input.addEventListener('change', () => { go(input.files); input.value = ''; });
+        drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+        drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+        drop.addEventListener('drop', (e) => { e.preventDefault(); drop.classList.remove('over'); go(e.dataTransfer.files); });
+        return drop;
+      })(),
       h('div', { class: 'row' },
         h('input', { type: 'search', placeholder: t('gallery.search'), value: filt.q, oninput: (e) => { filt.q = e.target.value; render(data); } }),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.fav, onchange: (e) => { filt.fav = e.target.checked; render(data); } }), ' ★ ', t('gallery.only_fav')),
@@ -52,7 +88,7 @@
       ...(sessions.length
         ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },
           h('div', { class: 'row between' },
-            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.guestName ? ` · ${s.guestName}` : ''}${s.challenge ? ` · 🎯 ${s.challenge}` : ''}${s.message ? ` · “${s.message}”` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
+            h('span', { class: 'muted' }, `${fmtTime(s.createdAt)}${s.uploaded ? ` · ${t('upload.badge')}` : ''}${s.guestName ? ` · ${s.guestName}` : ''}${s.challenge ? ` · 🎯 ${s.challenge}` : ''}${s.message ? ` · “${s.message}”` : ''} · ${t('gallery.emails', { n: s.emailsSent })}`),
             h('span', {}, s.strip ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/strip` }, t('gallery.strip')), ' '] : '', s.gif ? [h('a', { class: 'btn', href: `/api/sessions/${s.id}/extra/gif` }, 'GIF'), ' '] : '', h('a', { class: 'btn', href: `/api/sessions/${s.id}/photos.zip` }, t('gallery.session_zip')), ' ',
               h('button', { class: 'danger', onclick: () => removeSession(s.id) }, t('common.delete')))),
           h('div', { class: 'thumbs' }, s.photos.map((p) => h('figure', { style: p.hidden ? 'opacity:.45' : '' },

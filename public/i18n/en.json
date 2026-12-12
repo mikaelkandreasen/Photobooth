@@ -536,5 +536,10 @@
   "vote.voted": "Your vote",
   "vote.no_entries": "No photos for this challenge yet.",
   "vote.none": "No challenges yet.",
-  "vote.scan": "Scan and vote"
+  "vote.scan": "Scan and vote",
+  "upload.title": "Upload photos",
+  "upload.hint": "Add pictures before the event (or any time). They show in the booth gallery, on the pause screen and on the TV display like guest photos. Drag them here or choose files; JPEG, PNG, WebP and other formats your browser can open.",
+  "upload.choose": "Choose photos…",
+  "upload.not_image": "not a picture",
+  "upload.badge": "Uploaded"
 }

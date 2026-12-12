@@ -132,7 +132,8 @@ test('owner gets a warning 10 days and 1 day before deletion, once each, and new
   // a new photo moves the date: no warning now, but a new one later
   addPhoto('ev-bbbb', 'sessB2', 1, Date.now());
   assert.equal((await backup.expiryNotices({ ...ctx(), now: Date.now() + 5 * DAY })).length, 0);
-  assert.deepEqual((await backup.expiryNotices({ ...ctx(), now: Date.now() + 91 * DAY })).map((x) => x.days), [10]);
+  // (the mirror test's event uses fixed dates, so only look at this test's own event)
+  assert.deepEqual((await backup.expiryNotices({ ...ctx(), now: Date.now() + 91 * DAY })).filter((x) => x.event === 'Fødselsdag').map((x) => x.days), [10]);
 });
 
 test('event owner email and backup flag are validated and saved', async () => {
