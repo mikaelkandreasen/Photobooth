@@ -241,6 +241,10 @@ Done: GPS stripping, sign out all devices, health page, moderation, guest name, 
 Done as well: photo challenges with voting.
 Next: (7) printing as a separate service (skipped for now; needs the printer model and how it is connected), (10) AI studio (needs an external image service and a decision on privacy).
 
+## Sharing: album link and guest upload
+
+In the event form you can create an **album link** (guests view and download the photos and videos) and an **upload link** (guests give their name and send photos and videos). Both are secret addresses: renew or close them any time. `VIDEO_MAX_MB` (default 95) limits a video; keep it under 100 because Cloudflare refuses larger request bodies. Everyone with the album link can see all visible photos, so share it only with the guests.
+
 ## Big button
 
 Any USB/Bluetooth button that sends Enter or Space starts a photo on the booth screen (tested idea: Mikamax Big Enter Button). Plug it into the booth PC; no setup needed. On a programmable arcade button, set the key to Enter or Space.

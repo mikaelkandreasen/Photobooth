@@ -66,6 +66,13 @@ function purgeExpired({ db, dataDir, now = Date.now() }) {
       sessions++;
     }
   }
+  // videos follow the event's retention too
+  for (const ev of db.prepare('SELECT id, retention_days FROM events').all()) {
+    for (const v of db.prepare('SELECT id, path FROM videos WHERE event_id = ? AND created_at < ?').all(ev.id, now - ev.retention_days * DAY)) {
+      try { fs.unlinkSync(path.join(dataDir, v.path)); } catch { /* already gone */ }
+      db.prepare('DELETE FROM videos WHERE id = ?').run(v.id);
+    }
+  }
   // Housekeeping: abandoned sessions/photo slots and stale pairing codes (24 h).
   db.prepare('DELETE FROM photos WHERE web_path IS NULL AND created_at < ?').run(now - DAY);
   db.prepare(

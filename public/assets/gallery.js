@@ -73,6 +73,11 @@
         h('input', { type: 'search', placeholder: t('gallery.search'), value: filt.q, oninput: (e) => { filt.q = e.target.value; render(data); } }),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.fav, onchange: (e) => { filt.fav = e.target.checked; render(data); } }), ' ★ ', t('gallery.only_fav')),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.hidden, onchange: (e) => { filt.hidden = e.target.checked; render(data); } }), ' ', t('gallery.only_hidden'))),
+      data.videos && data.videos.length ? h('div', { class: 'card' }, h('h2', {}, t('share.videos_title')), h('div', { class: 'albumvideos' }, data.videos.map((v) => h('figure', { style: v.hidden ? 'opacity:.45' : '' },
+        h('video', { src: `/api/videos/${v.id}/file`, controls: true, preload: 'metadata', playsinline: true }),
+        h('figcaption', {}, `${v.uploader} · ${fmtBytes(v.bytes)} · ${fmtTime(v.createdAt)} `,
+          h('button', { type: 'button', onclick: async () => { try { await api(`/api/videos/${v.id}/flags`, { method: 'PUT', body: { hidden: !v.hidden } }); load(); } catch (ex) { alert(errorText(ex)); } } }, v.hidden ? t('gallery.show') : t('gallery.hide')), ' ',
+          h('button', { type: 'button', class: 'danger', onclick: async () => { if (!confirm(t('gallery.confirm_delete'))) return; try { await api(`/api/videos/${v.id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); } } }, t('common.delete'))))))) : '',
       h('div', { id: 'sessions' }),
       h('div', { id: 'results' }),
     );

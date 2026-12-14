@@ -44,6 +44,8 @@ function loadConfig(env = process.env) {
     // Raw bytes of attachments per mail; above this the mail contains links instead.
     mailMaxAttachBytes: int(env.MAIL_MAX_ATTACH_BYTES, 3000000, 100000, 20000000),
     maxOriginalBytes: 40 * 1024 * 1024,
+    // Cloudflare's proxy refuses request bodies over 100 MB on the Free and Pro plans, so stay below that
+    maxVideoBytes: Math.min(Math.max(Number(env.VIDEO_MAX_MB) || 95, 1), 2000) * 1024 * 1024,
     maxWebBytes: 8 * 1024 * 1024,
     maxPreviewBytes: 100 * 1024,
   };

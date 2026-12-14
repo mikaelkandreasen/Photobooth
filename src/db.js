@@ -213,6 +213,26 @@ const MIGRATIONS = [
     // photos uploaded by the admin in the browser (pre-loaded for the gallery, pause screen and TV)
     sql: `ALTER TABLE sessions ADD COLUMN uploaded INTEGER NOT NULL DEFAULT 0;`,
   },
+  {
+    version: 19,
+    // share links: album (view/download the event's photos and videos) and guest upload (photos + videos with the uploader's name)
+    sql: `ALTER TABLE events ADD COLUMN album_token TEXT;
+    ALTER TABLE events ADD COLUMN upload_token TEXT;
+    CREATE UNIQUE INDEX events_album_token ON events (album_token) WHERE album_token IS NOT NULL;
+    CREATE UNIQUE INDEX events_upload_token ON events (upload_token) WHERE upload_token IS NOT NULL;
+    CREATE TABLE videos (
+      id TEXT PRIMARY KEY,
+      event_id TEXT NOT NULL REFERENCES events(id) ON DELETE CASCADE,
+      uploader TEXT NOT NULL,
+      filename TEXT,
+      mime TEXT NOT NULL,
+      path TEXT NOT NULL,
+      bytes INTEGER NOT NULL,
+      hidden INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX videos_event ON videos (event_id, created_at);`,
+  },
 ];
 
 function migrate(db, file) {

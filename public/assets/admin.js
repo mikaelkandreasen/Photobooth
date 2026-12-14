@@ -15,6 +15,34 @@
   const toLocal = (ms) => { if (!ms) return ''; const d = new Date(ms); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
   const fromLocal = (v) => (v ? new Date(v).getTime() : null);
 
+  // share links: the album (view and download) and the guest upload page (name + photos + videos), each a secret address with a QR code
+  function shareLinkBlock(ev, kind) {
+    const api0 = `/api/events/${ev.id}/${kind}-link`;
+    const label = kind === 'album' ? 'share.album' : 'share.upload';
+    const state = h('code', { style: 'word-break:break-all' });
+    const qr = h('img', { alt: '', style: 'width:140px;height:140px;background:#fff;padding:6px', hidden: true });
+    const copy = h('button', { type: 'button' }, t('share.copy'));
+    const msg = h('p', { class: 'muted' });
+    const on = h('button', { type: 'button' });
+    const off = h('button', { type: 'button', class: 'danger' }, t('share.off'));
+    let cur = null;
+    const show = (path) => {
+      cur = path ? location.origin + path : null;
+      state.textContent = cur || t('share.not_active');
+      qr.hidden = !cur; if (cur) { try { qr.src = QR.svgUri(cur); } catch { qr.hidden = true; } }
+      copy.hidden = !cur; off.hidden = !cur;
+      on.textContent = t(cur ? 'share.renew' : 'share.on');
+    };
+    copy.addEventListener('click', async () => { try { await navigator.clipboard.writeText(cur); msg.textContent = t('share.copied'); } catch { msg.textContent = cur; } });
+    on.addEventListener('click', async () => {
+      if (cur && !confirm(t('share.renew_confirm'))) return;
+      try { show((await api(api0, { method: 'POST', body: {} })).path); msg.textContent = t('share.made'); } catch (e) { msg.textContent = errorText(e); }
+    });
+    off.addEventListener('click', async () => { try { show((await api(api0, { method: 'DELETE' })).path); msg.textContent = t('share.closed'); } catch (e) { msg.textContent = errorText(e); } });
+    api(api0).then((r) => show(r.path)).catch(() => show(null));
+    return [h('label', {}, t(label)), h('p', { class: 'muted' }, t(`${label}_hint`)), h('div', { class: 'row' }, qr, h('div', {}, state)), h('div', { class: 'row' }, on, copy, off), msg];
+  }
+
   // the display feed: a secret address that PartyHub (or any screen) can read the event's photos from
   function displayFeedBlock(ev) {
     const out = h('p', {});
@@ -170,7 +198,7 @@
       h('label', { class: 'check', for: 'f-gal' }, f.gal, h('span', {}, t('events.booth_gallery'))),
       h('p', { class: 'muted' }, t('events.booth_gallery_hint')),
       ...(editing ? counterBlock(ev) : []),
-      ...(editing ? displayFeedBlock(ev) : []),
+      ...(editing ? [...shareLinkBlock(ev, 'album'), ...shareLinkBlock(ev, 'upload'), ...displayFeedBlock(ev)] : []),
       h('label', {}, t('events.logo')),
       logoRow,
       h('p', { class: 'muted' }, t('events.logo_hint')),

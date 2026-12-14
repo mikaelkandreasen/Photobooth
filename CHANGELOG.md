@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.23.0
+
+- Album link per event (`/a/<token>`): anyone with the link sees the event's visible photos and videos, opens them large, and downloads single photos (original), videos, or everything as a ZIP. Hidden photos are left out.
+- Guest upload link per event (`/u/<token>`): the uploader must give a name (remembered on the device), then sends photos and videos. Photos are converted in the browser like the admin upload; videos (MP4, MOV, WebM, checked by content) are streamed straight to disk with a size limit (`VIDEO_MAX_MB`, default 95, because Cloudflare caps request bodies at 100 MB).
+- Both links are secret addresses with QR code, copy, renew and close buttons in the event form. Uploads are marked with the uploader's name in the gallery and start hidden when the event approves photos first. Admin can hide or delete videos. Videos follow the retention period and event deletion; videos are not shown on the TV slideshow.
+- Migration 19.
+
 ## 0.22.0
 
 - **Pre-load photos from the browser:** the event gallery has an upload box (drag and drop or choose files). Each picture becomes its own session marked "Uploaded", with a web copy (max 1920 px) and an original (the file itself when it is a JPEG, otherwise re-encoded), made in the browser, so JPEG, PNG, WebP and anything the browser can open works. Uploaded photos show in the booth gallery, on the pause screen, in the display feed and on the TV slideshow/mosaic like guest photos, can be hidden, favourited and deleted, but do not count as photo sessions and have no share link. GPS is stripped from JPEGs as for guest photos. Admin only; migration 18.
