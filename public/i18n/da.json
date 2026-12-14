@@ -575,5 +575,14 @@
   "upload.guest_hint": "Billeder af alle slags og videoer (MP4, MOV, WebM) op til {mb} MB hver. Hold siden åben, til alt har fået et flueben.",
   "upload.thanks": "Tak! {n} uploadet.",
   "upload.too_big": "for stor, maks. {mb} MB",
-  "upload.see_album": "Se albummet"
+  "upload.see_album": "Se albummet",
+  "events.album_own_only": "Album: gæster ser kun deres egne uploads",
+  "events.album_own_only_hint": "Med albumlinket ser en gæst kun de billeder og videoer, vedkommende selv har uploadet fra samme telefon. Uden valget viser albummet alt, der er synligt.",
+  "album.empty_own": "Du har ikke uploadet noget fra denne enhed endnu.",
+  "album.own_note": "Dette album viser kun det, du selv har uploadet fra denne enhed.",
+  "share.uploaders_title": "Uploadere",
+  "share.everyone": "Alle",
+  "share.zip_sorted": "Download alt sorteret efter uploader (ZIP)",
+  "share.zip_one": "ZIP",
+  "share.count": "{p} billeder, {v} videoer"
 }

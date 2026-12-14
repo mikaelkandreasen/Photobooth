@@ -243,7 +243,7 @@ Next: (7) printing as a separate service (skipped for now; needs the printer mod
 
 ## Sharing: album link and guest upload
 
-In the event form you can create an **album link** (guests view and download the photos and videos) and an **upload link** (guests give their name and send photos and videos). Both are secret addresses: renew or close them any time. `VIDEO_MAX_MB` (default 95) limits a video; keep it under 100 because Cloudflare refuses larger request bodies. Everyone with the album link can see all visible photos, so share it only with the guests.
+In the event form you can create an **album link** (guests view and download the photos and videos) and an **upload link** (guests give their name and send photos and videos). Both are secret addresses: renew or close them any time. `VIDEO_MAX_MB` (default 95) limits a video; keep it under 100 because Cloudflare refuses larger request bodies. Everyone with the album link can see all visible photos, so share it only with the guests, or tick "Album: guests only see their own uploads" in the event form. In the gallery, the Uploaders card filters by person and downloads one ZIP per uploader (or all, sorted into one folder per uploader).
 
 ## Big button
 

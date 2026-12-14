@@ -233,6 +233,13 @@ const MIGRATIONS = [
     );
     CREATE INDEX videos_event ON videos (event_id, created_at);`,
   },
+  {
+    version: 20,
+    // optional: album visitors only see what they uploaded themselves (matched by a random id kept in their browser)
+    sql: `ALTER TABLE events ADD COLUMN album_own_only INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE sessions ADD COLUMN client_id TEXT;
+    ALTER TABLE videos ADD COLUMN client_id TEXT;`,
+  },
 ];
 
 function migrate(db, file) {

@@ -575,5 +575,14 @@
   "upload.guest_hint": "Pictures of any kind and videos (MP4, MOV, WebM) up to {mb} MB each. Keep this page open until everything shows a check mark.",
   "upload.thanks": "Thank you! {n} uploaded.",
   "upload.too_big": "too big, max {mb} MB",
-  "upload.see_album": "See the album"
+  "upload.see_album": "See the album",
+  "events.album_own_only": "Album: guests only see their own uploads",
+  "events.album_own_only_hint": "With the album link, a guest sees only the photos and videos they uploaded from the same phone. Without it, the album shows everything that is visible.",
+  "album.empty_own": "You have not uploaded anything from this device yet.",
+  "album.own_note": "This album shows only what you uploaded from this device.",
+  "share.uploaders_title": "Uploaders",
+  "share.everyone": "Everyone",
+  "share.zip_sorted": "Download all, sorted by uploader (ZIP)",
+  "share.zip_one": "ZIP",
+  "share.count": "{p} photos, {v} videos"
 }

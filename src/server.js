@@ -102,7 +102,7 @@ function createApp(overrides = {}) {
     id: e.id, name: e.name, shots: e.shots, countdown: e.countdown, retentionDays: e.retention_days,
     lang: e.lang, emailSubject: e.email_subject, emailBody: e.email_body, createdAt: e.created_at,
     logoUrl: e.logo_file ? `/event-logo/${e.logo_file}` : null,
-    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif, look: lookOf(e), guestbook: !!e.guestbook, voting: !!e.voting,
+    boothGallery: !!e.booth_gallery, moderate: !!e.moderate, albumOwnOnly: !!e.album_own_only, askName: !!e.ask_name, makeStrip: !!e.make_strip, makeGif: !!e.make_gif, look: lookOf(e), guestbook: !!e.guestbook, voting: !!e.voting,
     challenges: rows('SELECT id, title FROM challenges WHERE event_id = ? ORDER BY sort', e.id),
     saver: saverTimes(),
     displayFeed: !!e.display_token,
@@ -156,7 +156,7 @@ function createApp(overrides = {}) {
       zoom: (() => { const z = Number(b.zoom ?? 1); if (!Number.isFinite(z) || z < 1 || z > 10) throw U.httpError(400, 'invalid_zoom'); return Math.round(z * 10) / 10; })(),
       startsAt: window(b.startsAt), endsAt: window(b.endsAt),
       qrShare: b.qrShare ? 1 : 0, moderate: b.moderate ? 1 : 0, askName: b.askName ? 1 : 0, makeStrip: b.makeStrip ? 1 : 0, makeGif: b.makeGif ? 1 : 0,
-      guestbook: b.guestbook ? 1 : 0, voting: b.voting ? 1 : 0,
+      guestbook: b.guestbook ? 1 : 0, voting: b.voting ? 1 : 0, albumOwnOnly: b.albumOwnOnly ? 1 : 0,
       challenges: Array.isArray(b.challenges) ? [...new Set(b.challenges.map((x) => String(x).replace(/\s+/g, ' ').trim().slice(0, 80)).filter(Boolean))].slice(0, 12) : null,
       lookFilter: LOOK.filter.includes(b.look?.filter) ? b.look.filter : 'none', lookFrame: LOOK.frame.includes(b.look?.frame) ? b.look.frame : 'none', lookStamp: LOOK.stamp.includes(b.look?.stamp) ? b.look.stamp : 'none',
       ownerEmail, backup: b.backup === undefined ? 1 : (b.backup ? 1 : 0),
@@ -449,6 +449,9 @@ function createApp(overrides = {}) {
     if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return { ext: '.webm', mime: 'video/webm' };
     return null;
   }
+  // album visitors identify their own uploads by a random id their browser keeps (only used when the event limits the album to own uploads)
+  const albumCid = (query) => { const c = query.get('cid') || ''; return /^[0-9a-f]{16,40}$/.test(c) ? c : null; };
+  const mine = (e, query) => (e.album_own_only ? { p: ' AND s.client_id = ?', v: ' AND client_id = ?', a: [albumCid(query) || '-'] } : { p: '', v: '', a: [] });
   const cleanName = (v) => String(v ?? '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 60);
 
   // album: what visitors of the album link see
@@ -457,36 +460,41 @@ function createApp(overrides = {}) {
   route('GET', '/api/album/:token', PUBLIC, ({ res, params, query, ip }) => {
     const e = albumEvent(ip, params.token);
     const offset = Math.max(0, parseInt(query.get('offset'), 10) || 0);
-    const photos = rows('SELECT p.id AS id, s.guest_name AS who FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0 ORDER BY p.created_at DESC, p.idx LIMIT 301 OFFSET ?', e.id, offset);
-    const videos = offset ? [] : rows('SELECT id, uploader, bytes, mime FROM videos WHERE event_id = ? AND hidden = 0 ORDER BY created_at DESC', e.id);
+    const m = mine(e, query);
+    const photos = rows(`SELECT p.id AS id, s.guest_name AS who FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0${m.p} ORDER BY p.created_at DESC, p.idx LIMIT 301 OFFSET ?`, e.id, ...m.a, offset);
+    const videos = offset ? [] : rows(`SELECT id, uploader, bytes, mime FROM videos WHERE event_id = ? AND hidden = 0${m.v} ORDER BY created_at DESC`, e.id, ...m.a);
     U.sendJson(res, 200, {
-      event: { ...eventCard(e), uploadUrl: e.upload_token ? `/u/${e.upload_token}` : null },
+      event: { ...eventCard(e), uploadUrl: e.upload_token ? `/u/${e.upload_token}` : null, ownOnly: !!e.album_own_only },
       photos: photos.slice(0, 300).map((p) => ({ id: p.id, who: p.who || null })), more: photos.length > 300,
       videos: videos.map((v) => ({ id: v.id, who: v.uploader, bytes: v.bytes, mime: v.mime })),
     });
   });
-  route('GET', '/api/album/:token/photo/:id', PUBLIC, ({ res, params, ip }) => {
+  route('GET', '/api/album/:token/photo/:id', PUBLIC, ({ res, params, query, ip }) => {
     const e = albumEvent(ip, params.token);
-    const p = row('SELECT web_path FROM photos WHERE id = ? AND event_id = ? AND web_path IS NOT NULL AND hidden = 0', params.id, e.id);
+    const m = mine(e, query);
+    const p = row(`SELECT p.web_path FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.id = ? AND p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0${m.p}`, params.id, e.id, ...m.a);
     if (!p) throw U.httpError(404, 'not_found');
     sendFile(res, photoAbs(p.web_path));
   });
-  route('GET', '/api/album/:token/original/:id', PUBLIC, ({ res, params, ip }) => {
+  route('GET', '/api/album/:token/original/:id', PUBLIC, ({ res, params, query, ip }) => {
     const e = albumEvent(ip, params.token);
-    const p = row('SELECT web_path, orig_path FROM photos WHERE id = ? AND event_id = ? AND web_path IS NOT NULL AND hidden = 0', params.id, e.id);
+    const m = mine(e, query);
+    const p = row(`SELECT p.web_path, p.orig_path FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.id = ? AND p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0${m.p}`, params.id, e.id, ...m.a);
     if (!p) throw U.httpError(404, 'not_found');
     sendFile(res, photoAbs(p.orig_path || p.web_path), { download: true, name: `photo-${params.id.slice(0, 8)}.jpg` });
   });
   route('GET', '/api/album/:token/video/:id', PUBLIC, ({ req, res, params, query, ip }) => {
     const e = albumEvent(ip, params.token);
-    const v = row('SELECT path, mime, filename FROM videos WHERE id = ? AND event_id = ? AND hidden = 0', params.id, e.id);
+    const m = mine(e, query);
+    const v = row(`SELECT path, mime, filename FROM videos WHERE id = ? AND event_id = ? AND hidden = 0${m.v}`, params.id, e.id, ...m.a);
     if (!v) throw U.httpError(404, 'not_found');
     sendMedia(req, res, photoAbs(v.path), v.mime, { download: query.get('dl') === '1', name: `video-${params.id.slice(0, 8)}${path.extname(v.path)}` });
   });
-  route('GET', '/api/album/:token/photos.zip', PUBLIC, async ({ res, params, ip }) => {
+  route('GET', '/api/album/:token/photos.zip', PUBLIC, async ({ res, params, query, ip }) => {
     const e = albumEvent(ip, params.token);
     const entries = [];
-    rows('SELECT id, web_path, orig_path FROM photos WHERE event_id = ? AND web_path IS NOT NULL AND hidden = 0 ORDER BY created_at, idx', e.id).forEach((p, i) => {
+    const m = mine(e, query);
+    rows(`SELECT p.id, p.web_path, p.orig_path FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND p.hidden = 0${m.p} ORDER BY p.created_at, p.idx`, e.id, ...m.a).forEach((p, i) => {
       try { const abs = photoAbs(p.orig_path || p.web_path); fs.statSync(abs); entries.push({ name: `photo-${String(i + 1).padStart(4, '0')}.jpg`, abs, mtime: Date.now() }); } catch { /* missing */ }
     });
     if (!entries.length) throw U.httpError(404, 'no_photos');
@@ -502,10 +510,12 @@ function createApp(overrides = {}) {
   });
   route('POST', '/api/upload/:token/slot', PUBLIC, async ({ req, res, params, ip }) => {
     const e = uploadEvent(ip, params.token);
-    const name = cleanName(((await U.readJson(req)) || {}).name);
+    const body = (await U.readJson(req)) || {};
+    const name = cleanName(body.name);
     if (!name) throw U.httpError(400, 'name_required');
+    const cid = /^[0-9a-f]{16,40}$/.test(String(body.cid || '')) ? body.cid : null;
     const sid = U.uuid(); const photoId = U.uuid(); const now = Date.now();
-    run('INSERT INTO sessions (id, event_id, created_at, uploaded, guest_name) VALUES (?,?,?,2,?)', sid, e.id, now, name);
+    run('INSERT INTO sessions (id, event_id, created_at, uploaded, guest_name, client_id) VALUES (?,?,?,2,?,?)', sid, e.id, now, name, cid);
     run('INSERT INTO photos (id, session_id, event_id, idx, token, created_at) VALUES (?,?,?,?,?,?)', photoId, sid, e.id, 1, U.token(), now);
     U.sendJson(res, 200, { photoId });
   });
@@ -539,10 +549,35 @@ function createApp(overrides = {}) {
     if (!kind) { try { fs.unlinkSync(abs); } catch { /* ignore */ } throw U.httpError(400, 'not_video'); }
     const finalRel = rel.replace(/\.upload$/, kind.ext);
     fs.renameSync(abs, photoAbs(finalRel));
-    run('INSERT INTO videos (id, event_id, uploader, filename, mime, path, bytes, hidden, created_at) VALUES (?,?,?,?,?,?,?,?,?)', id, e.id, name, cleanName(query.get('filename')).slice(0, 120) || null, kind.mime, finalRel, bytes, e.moderate ? 1 : 0, Date.now());
+    run('INSERT INTO videos (id, event_id, uploader, filename, mime, path, bytes, hidden, created_at, client_id) VALUES (?,?,?,?,?,?,?,?,?,?)', id, e.id, name, cleanName(query.get('filename')).slice(0, 120) || null, kind.mime, finalRel, bytes, e.moderate ? 1 : 0, Date.now(), albumCid(query));
     U.sendJson(res, 200, { ok: true, id });
   });
   // admin: the event's videos
+  // everything sorted into one folder per uploader (?name= limits it to one person)
+  route('GET', '/api/events/:id/by-uploader.zip', ADMIN, async ({ res, params, query }) => {
+    const e = row('SELECT id, name FROM events WHERE id = ?', params.id);
+    if (!e) throw U.httpError(404, 'not_found');
+    const only = String(query.get('name') || '').trim().toLowerCase();
+    const folder = (n) => (n.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').replace(/^\.+/, '').trim().slice(0, 60) || 'unnamed');
+    const folders = new Map(); const counts = new Map(); const entries = [];
+    const dirOf = (n) => { const k = n.toLowerCase(); if (!folders.has(k)) folders.set(k, folder(n)); return { k, dir: folders.get(k) }; };
+    const add = (n, abs, base, ext, at) => {
+      const { k, dir } = dirOf(n);
+      if (only && k !== only) return;
+      try { fs.statSync(abs); } catch { return; }
+      const ck = `${k}/${base}`; const i = (counts.get(ck) || 0) + 1; counts.set(ck, i);
+      entries.push({ name: `${dir}/${base}-${String(i).padStart(4, '0')}${ext}`, abs, mtime: at });
+    };
+    for (const p of rows('SELECT p.web_path, p.orig_path, p.created_at, s.guest_name, s.uploaded FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL ORDER BY p.created_at, p.idx', params.id)) {
+      add(p.guest_name || (p.uploaded ? 'Uploaded by admin' : 'Photobooth'), photoAbs(p.orig_path || p.web_path), 'photo', '.jpg', p.created_at);
+    }
+    for (const v of rows('SELECT uploader, path, created_at FROM videos WHERE event_id = ? ORDER BY created_at', params.id)) add(v.uploader, photoAbs(v.path), 'video', path.extname(v.path), v.created_at);
+    if (!entries.length) throw U.httpError(404, 'no_photos');
+    if (!fits(entries)) throw U.httpError(413, 'zip_too_large');
+    const fname = `${folder(e.name)}${only ? `-${folder(only)}` : '-by-uploader'}.zip`;
+    res.writeHead(200, { 'Content-Type': 'application/zip', 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fname)}`, 'Cache-Control': 'private, no-store' });
+    await streamZip(res, entries);
+  });
   route('GET', '/api/videos/:id/file', ADMIN, ({ req, res, params }) => {
     const v = row('SELECT path, mime FROM videos WHERE id = ?', params.id);
     if (!v) throw U.httpError(404, 'not_found');
@@ -774,6 +809,7 @@ function createApp(overrides = {}) {
       'INSERT INTO events (id, name, created_at, shots, countdown, retention_days, lang, email_subject, email_body, booth_gallery, torch_mode, zoom, starts_at, ends_at, qr_share, theme, owner_email, backup, moderate, ask_name, make_strip, make_gif, look_filter, look_frame, look_stamp, guestbook, voting) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
       id, v.name, Date.now(), v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook, v.voting,
     );
+    run('UPDATE events SET album_own_only = ? WHERE id = ?', v.albumOwnOnly, id);
     setChallenges(id, v.challenges);
     audit(db, 'admin', ip, 'event_created', { id, name: v.name });
     U.sendJson(res, 201, eventOut(row('SELECT * FROM events WHERE id = ?', id)));
@@ -790,6 +826,7 @@ function createApp(overrides = {}) {
       'UPDATE events SET name=?, shots=?, countdown=?, retention_days=?, lang=?, email_subject=?, email_body=?, booth_gallery=?, torch_mode=?, zoom=?, starts_at=?, ends_at=?, qr_share=?, theme=?, owner_email=?, backup=?, moderate=?, ask_name=?, make_strip=?, make_gif=?, look_filter=?, look_frame=?, look_stamp=?, guestbook=?, voting=? WHERE id=?',
       v.name, v.shots, v.countdown, v.retention, v.lang, v.subject, v.body, v.boothGallery, v.torch, v.zoom, v.startsAt, v.endsAt, v.qrShare, v.theme, v.ownerEmail, v.backup, v.moderate, v.askName, v.makeStrip, v.makeGif, v.lookFilter, v.lookFrame, v.lookStamp, v.guestbook, v.voting, params.id,
     );
+    run('UPDATE events SET album_own_only = ? WHERE id = ?', v.albumOwnOnly, params.id);
     setChallenges(params.id, v.challenges);
     for (const bo of rows('SELECT code FROM booths WHERE event_id = ?', params.id)) hub.publish(`c:${bo.code}`, 'settings', { torch: v.torch, zoom: v.zoom, look: { filter: v.lookFilter, frame: v.lookFrame, stamp: v.lookStamp }, title: v.name }); // live update for paired phones
     audit(db, 'admin', ip, 'event_updated', { id: params.id, name: v.name });
@@ -843,7 +880,13 @@ function createApp(overrides = {}) {
       }))
       .filter((s) => s.photos.length);
     const videos = rows('SELECT id, uploader, bytes, mime, hidden, created_at FROM videos WHERE event_id = ? ORDER BY created_at DESC', params.id).map((v) => ({ id: v.id, uploader: v.uploader, bytes: v.bytes, mime: v.mime, hidden: !!v.hidden, createdAt: v.created_at }));
-    U.sendJson(res, 200, { event: eventOut(e), sessions, videos });
+    // who uploaded what (same person written with different capitals counts once)
+    const who = new Map();
+    const bump = (name, key) => { const k = name.toLowerCase(); const u = who.get(k) || { name, photos: 0, videos: 0 }; u[key]++; who.set(k, u); };
+    for (const r of rows('SELECT s.guest_name AS n FROM photos p JOIN sessions s ON s.id = p.session_id WHERE p.event_id = ? AND p.web_path IS NOT NULL AND s.guest_name IS NOT NULL', params.id)) bump(r.n, 'photos');
+    for (const r of rows('SELECT uploader AS n FROM videos WHERE event_id = ?', params.id)) bump(r.n, 'videos');
+    const uploaders = [...who.values()].sort((a, b) => a.name.localeCompare(b.name));
+    U.sendJson(res, 200, { event: eventOut(e), sessions, videos, uploaders });
   });
   // Guest-safe gallery for the booth: web-sized photos only, no originals, no delete, no emails.
   route('GET', '/api/events/:id/booth-gallery', BOOTH, ({ res, params }) => {

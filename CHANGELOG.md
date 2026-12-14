@@ -4,6 +4,13 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.24.0
+
+- Gallery: "Uploaders" card with one line per person (photos and videos counted, same name in different capitals counts once). Click a name to filter photos and videos to that person.
+- ZIP per uploader and "download all, sorted by uploader" (one folder per person, originals and videos included; photobooth photos go in a `Photobooth` folder).
+- New event option: guests only see their own uploads in the album (matched by a random id kept in the uploader's browser). Off = album shows everything visible.
+- Migration 20.
+
 ## 0.23.0
 
 - Album link per event (`/a/<token>`): anyone with the link sees the event's visible photos and videos, opens them large, and downloads single photos (original), videos, or everything as a ZIP. Hidden photos are left out.

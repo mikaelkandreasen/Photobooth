@@ -12,6 +12,8 @@
   Themes.apply(d.event.theme, { top: '0px' });
   document.title = d.event.name;
 
+  let cid = ''; try { cid = localStorage.getItem('pb_cid') || ''; } catch { /* private mode */ }
+  if (!/^[0-9a-f]{32}$/.test(cid)) { cid = [...crypto.getRandomValues(new Uint8Array(16))].map((b) => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('pb_cid', cid); } catch { /* ignore */ } }
   let saved = ''; try { saved = localStorage.getItem('pb_uploader') || ''; } catch { /* private mode */ }
   const nameIn = h('input', { type: 'text', maxlength: 60, autocomplete: 'name', placeholder: t('upload.your_name'), value: saved, required: true, style: 'font-size:1.2rem;width:100%;max-width:24rem' });
   const fileIn = h('input', { type: 'file', accept: 'image/*,video/*', multiple: true, hidden: true });
@@ -34,7 +36,7 @@
   async function sendOne(f, name, line) {
     if (f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name)) {
       if (f.size > d.maxVideoBytes) throw new Error(t('upload.too_big', { mb: Math.round(d.maxVideoBytes / 1048576) }));
-      await raw(`${base}/video?name=${encodeURIComponent(name)}&filename=${encodeURIComponent(f.name)}`, f, f.type || 'video/mp4', (p) => { line.textContent = `${f.name} … ${Math.round(p * 100)} %`; });
+      await raw(`${base}/video?cid=${cid}&name=${encodeURIComponent(name)}&filename=${encodeURIComponent(f.name)}`, f, f.type || 'video/mp4', (p) => { line.textContent = `${f.name} … ${Math.round(p * 100)} %`; });
       return;
     }
     if (!f.type.startsWith('image/')) throw new Error(t('upload.not_image'));
@@ -43,7 +45,7 @@
     const web = await jpeg(draw(1920), 0.85);
     const orig = f.type === 'image/jpeg' && f.size <= 38 * 1048576 ? f : await jpeg(draw(8000), 0.92);
     const w = bmp.width; const hh = bmp.height; bmp.close();
-    const slot = await json(`${base}/slot`, { name });
+    const slot = await json(`${base}/slot`, { name, cid });
     await raw(`${base}/photo/${slot.photoId}?variant=web`, web, 'image/jpeg');
     await raw(`${base}/photo/${slot.photoId}?variant=orig&w=${w}&h=${hh}`, orig, 'image/jpeg');
   }

@@ -95,3 +95,35 @@ test('moderation: guest uploads start hidden when the event approves photos firs
   const big = await call('POST', `/api/upload/${ut}/video?name=Ole`, Buffer.alloc(1024), '', 'video/mp4', { 'Content-Length': String(500 * 1024 * 1024) }).catch((e) => ({ status: 'client-refused', e }));
   assert.ok(big.status === 413 || big.status === 'client-refused');
 });
+
+test('uploaders: gallery groups by name, sorted ZIP has one folder per uploader, own-only album hides others', async () => {
+  const ev = (await call('POST', '/api/events', { name: 'Group', albumOwnOnly: true })).json;
+  assert.equal(ev.albumOwnOnly, true);
+  const ut = (await call('POST', `/api/events/${ev.id}/upload-link`, {})).json.path.split('/')[2];
+  const at = (await call('POST', `/api/events/${ev.id}/album-link`, {})).json.path.split('/')[2];
+  const c1 = 'a'.repeat(32); const c2 = 'b'.repeat(32);
+  const photo = async (name, cid) => { const s = (await call('POST', `/api/upload/${ut}/slot`, { name, cid }, '')).json; await call('POST', `/api/upload/${ut}/photo/${s.photoId}?variant=web`, JPG, '', 'image/jpeg'); await call('POST', `/api/upload/${ut}/photo/${s.photoId}?variant=orig`, JPG, '', 'image/jpeg'); };
+  await photo('Lise', c1); await photo('lise', c1); await photo('Ole', c2);
+  await call('POST', `/api/upload/${ut}/video?name=Ole&cid=${c2}`, MP4, '', 'video/mp4');
+  const gal = (await call('GET', `/api/events/${ev.id}/gallery`)).json;
+  assert.deepEqual(gal.uploaders.map((u) => [u.name, u.photos, u.videos]), [['Lise', 2, 0], ['Ole', 1, 1]]);
+  const zip = (await call('GET', `/api/events/${ev.id}/by-uploader.zip`)).buf.toString('latin1');
+  assert.ok(zip.includes('Lise/photo-0001.jpg') && zip.includes('Lise/photo-0002.jpg') && zip.includes('Ole/photo-0001.jpg') && zip.includes('Ole/video-0001.mp4'));
+  const one = (await call('GET', `/api/events/${ev.id}/by-uploader.zip?name=ole`)).buf.toString('latin1');
+  assert.ok(one.includes('Ole/') && !one.includes('Lise/'));
+  assert.equal((await call('GET', `/api/events/${ev.id}/by-uploader.zip`, undefined, '')).status, 401);
+  // own-only: no id sees nothing; each browser sees only its own
+  assert.equal((await call('GET', `/api/album/${at}`, undefined, '')).json.photos.length, 0);
+  const v1 = (await call('GET', `/api/album/${at}?cid=${c1}`, undefined, '')).json;
+  assert.equal(v1.photos.length, 2); assert.equal(v1.videos.length, 0); assert.equal(v1.event.ownOnly, true);
+  const v2 = (await call('GET', `/api/album/${at}?cid=${c2}`, undefined, '')).json;
+  assert.equal(v2.photos.length, 1); assert.equal(v2.videos.length, 1);
+  assert.equal((await call('GET', `/api/album/${at}/photo/${v2.photos[0].id}?cid=${c1}`, undefined, '')).status, 404);
+  assert.equal((await call('GET', `/api/album/${at}/photo/${v2.photos[0].id}?cid=${c2}`, undefined, '')).status, 200);
+  assert.equal((await call('GET', `/api/album/${at}/video/${v2.videos[0].id}?cid=${c1}`, undefined, '')).status, 404);
+  assert.equal((await call('GET', `/api/album/${at}/photos.zip?cid=${c1}`, undefined, '')).status, 200);
+  assert.equal((await call('GET', `/api/album/${at}/photos.zip`, undefined, '')).status, 404);
+  // switching the option off shows everything again
+  await call('PUT', `/api/events/${ev.id}`, { name: 'Group', albumOwnOnly: false });
+  assert.equal((await call('GET', `/api/album/${at}`, undefined, '')).json.photos.length, 3);
+});

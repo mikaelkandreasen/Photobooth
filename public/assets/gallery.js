@@ -12,7 +12,7 @@
     try { await api(`/api/sessions/${id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); }
   }
 
-  const filt = { q: '', fav: false, hidden: false };
+  const filt = { q: '', fav: false, hidden: false, who: '' };
   async function flag(p, patch) {
     try { await api(`/api/photos/${p.id}/flags`, { method: 'PUT', body: patch }); load(); } catch (ex) { alert(errorText(ex)); }
   }
@@ -73,11 +73,8 @@
         h('input', { type: 'search', placeholder: t('gallery.search'), value: filt.q, oninput: (e) => { filt.q = e.target.value; render(data); } }),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.fav, onchange: (e) => { filt.fav = e.target.checked; render(data); } }), ' ★ ', t('gallery.only_fav')),
         h('label', {}, h('input', { type: 'checkbox', checked: filt.hidden, onchange: (e) => { filt.hidden = e.target.checked; render(data); } }), ' ', t('gallery.only_hidden'))),
-      data.videos && data.videos.length ? h('div', { class: 'card' }, h('h2', {}, t('share.videos_title')), h('div', { class: 'albumvideos' }, data.videos.map((v) => h('figure', { style: v.hidden ? 'opacity:.45' : '' },
-        h('video', { src: `/api/videos/${v.id}/file`, controls: true, preload: 'metadata', playsinline: true }),
-        h('figcaption', {}, `${v.uploader} · ${fmtBytes(v.bytes)} · ${fmtTime(v.createdAt)} `,
-          h('button', { type: 'button', onclick: async () => { try { await api(`/api/videos/${v.id}/flags`, { method: 'PUT', body: { hidden: !v.hidden } }); load(); } catch (ex) { alert(errorText(ex)); } } }, v.hidden ? t('gallery.show') : t('gallery.hide')), ' ',
-          h('button', { type: 'button', class: 'danger', onclick: async () => { if (!confirm(t('gallery.confirm_delete'))) return; try { await api(`/api/videos/${v.id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); } } }, t('common.delete'))))))) : '',
+      h('div', { id: 'uploaders' }),
+      h('div', { id: 'videos' }),
       h('div', { id: 'sessions' }),
       h('div', { id: 'results' }),
     );
@@ -86,9 +83,20 @@
   }
 
   function render(data) {
+    const who = filt.who.toLowerCase();
+    document.getElementById('uploaders').replaceChildren(...(data.uploaders && data.uploaders.length ? [h('div', { class: 'card' }, h('h2', {}, t('share.uploaders_title')),
+      h('div', { class: 'row' }, h('button', { type: 'button', class: filt.who ? '' : 'primary', onclick: () => { filt.who = ''; render(data); } }, t('share.everyone')), ' ', h('a', { class: 'btn', href: `/api/events/${eventId}/by-uploader.zip` }, t('share.zip_sorted'))),
+      h('ul', { class: 'uploaders' }, data.uploaders.map((u) => h('li', {}, h('button', { type: 'button', class: who === u.name.toLowerCase() ? 'primary' : '', onclick: () => { filt.who = u.name; render(data); } }, u.name), ` ${t('share.count', { p: u.photos, v: u.videos })} `,
+        h('a', { href: `/api/events/${eventId}/by-uploader.zip?name=${encodeURIComponent(u.name)}` }, t('share.zip_one'))))))] : []));
+    const vids = (data.videos || []).filter((v) => !who || v.uploader.toLowerCase() === who);
+    document.getElementById('videos').replaceChildren(...(vids.length ? [h('div', { class: 'card' }, h('h2', {}, t('share.videos_title')), h('div', { class: 'albumvideos' }, vids.map((v) => h('figure', { style: v.hidden ? 'opacity:.45' : '' },
+        h('video', { src: `/api/videos/${v.id}/file`, controls: true, preload: 'metadata', playsinline: true }),
+        h('figcaption', {}, `${v.uploader} · ${fmtBytes(v.bytes)} · ${fmtTime(v.createdAt)} `,
+          h('button', { type: 'button', onclick: async () => { try { await api(`/api/videos/${v.id}/flags`, { method: 'PUT', body: { hidden: !v.hidden } }); load(); } catch (ex) { alert(errorText(ex)); } } }, v.hidden ? t('gallery.show') : t('gallery.hide')), ' ',
+          h('button', { type: 'button', class: 'danger', onclick: async () => { if (!confirm(t('gallery.confirm_delete'))) return; try { await api(`/api/videos/${v.id}`, { method: 'DELETE' }); load(); } catch (ex) { alert(errorText(ex)); } } }, t('common.delete')))))))] : []));
     const q = filt.q.trim().toLowerCase();
     const sessions = data.sessions.map((s) => ({ ...s, photos: s.photos.filter((p) => (!filt.fav || p.favorite) && (!filt.hidden || p.hidden)) }))
-      .filter((s) => s.photos.length && (!q || (s.message || '').toLowerCase().includes(q) || (s.guestName || '').toLowerCase().includes(q) || fmtTime(s.createdAt).toLowerCase().includes(q)));
+      .filter((s) => s.photos.length && (!who || (s.guestName || '').toLowerCase() === who) && (!q || (s.message || '').toLowerCase().includes(q) || (s.guestName || '').toLowerCase().includes(q) || fmtTime(s.createdAt).toLowerCase().includes(q)));
     document.getElementById('sessions').replaceChildren(
       ...(sessions.length
         ? [h('div', {}, sessions.map((s) => h('div', { class: 'card session' },

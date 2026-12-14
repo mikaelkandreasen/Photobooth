@@ -111,6 +111,7 @@
       gb: h('input', { id: 'f-gb', type: 'checkbox', checked: ev ? ev.guestbook : false }),
       strip: h('input', { id: 'f-strip', type: 'checkbox', checked: ev ? ev.makeStrip : false }),
       gif: h('input', { id: 'f-gif', type: 'checkbox', checked: ev ? ev.makeGif : false }),
+      ownOnly: h('input', { id: 'f-ownonly', type: 'checkbox', checked: ev ? ev.albumOwnOnly : false }),
       mod: h('input', { id: 'f-mod', type: 'checkbox', checked: ev ? ev.moderate : false }),
       askname: h('input', { id: 'f-askname', type: 'checkbox', checked: ev ? ev.askName : false }),
       starts: h('input', { id: 'f-start', type: 'datetime-local', value: toLocal(ev?.startsAt) }),
@@ -193,6 +194,8 @@
       h('label', { class: 'check', for: 'f-gb' }, f.gb, h('span', {}, t('events.guestbook'))),
       h('p', { class: 'muted' }, t('events.guestbook_hint')),
       h('label', { class: 'check', for: 'f-askname' }, f.askname, h('span', {}, t('events.ask_name'))),
+      h('label', { class: 'check', for: 'f-ownonly' }, f.ownOnly, h('span', {}, t('events.album_own_only'))),
+      h('p', { class: 'muted' }, t('events.album_own_only_hint')),
       h('label', { class: 'check', for: 'f-mod' }, f.mod, h('span', {}, t('events.moderate'))),
       h('p', { class: 'muted' }, t('events.moderate_hint')),
       h('label', { class: 'check', for: 'f-gal' }, f.gal, h('span', {}, t('events.booth_gallery'))),
@@ -215,7 +218,7 @@
       err.textContent = '';
       const body = {
         name: f.name.value, shots: Number(f.shots.value), countdown: Number(f.countdown.value),
-        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, guestbook: f.gb.checked, voting: f.voting.checked, challenges: f.chal.value.split('\n'), look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
+        retentionDays: Number(f.retention.value), lang: f.lang.value, emailSubject: f.subject.value, emailBody: f.body.value, boothGallery: f.gal.checked, qrShare: f.qr.checked, moderate: f.mod.checked, albumOwnOnly: f.ownOnly.checked, guestbook: f.gb.checked, voting: f.voting.checked, challenges: f.chal.value.split('\n'), look: { filter: f.lookF.value, frame: f.lookR.value, stamp: f.lookS.value }, makeStrip: f.strip.checked, makeGif: f.gif.checked, askName: f.askname.checked, ownerEmail: f.owner.value.trim(), backup: f.bk.checked, theme: (document.querySelector('input[name=theme]:checked') || {}).value || 'default', torchMode: f.torch.value, zoom: Number(f.zoom.value), startsAt: fromLocal(f.starts.value), endsAt: fromLocal(f.ends.value),
       };
       try {
         const saved = await api(editing ? `/api/events/${ev.id}` : '/api/events', { method: editing ? 'PUT' : 'POST', body });

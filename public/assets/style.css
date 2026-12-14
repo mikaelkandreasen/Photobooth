@@ -368,3 +368,4 @@ body.live{margin:0;background:var(--bg,#0b1626);overflow:hidden;height:100vh}
 .albumbox .prev{left:.5rem}.albumbox .next{right:.5rem}
 .albumbox .bar{position:absolute;left:0;right:0;bottom:0;padding:.6rem;display:flex;gap:.6rem;align-items:center;justify-content:center;background:#000a;color:#fff}
 .albumbox .who{margin:0;flex:1;text-align:left}
+.uploaders{list-style:none;padding:0;margin:.6rem 0 0}.uploaders li{margin:.3rem 0}
