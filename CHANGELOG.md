@@ -4,6 +4,10 @@ All notable changes to Photobooth are listed here. The project follows
 [Semantic Versioning](https://semver.org/). The current version is shown on the About page in the app
 and in `package.json`.
 
+## 0.24.1
+
+- Security: the Docker image now uses `node:24-alpine` instead of `node:22-alpine` (Node 22 reaches end of life on 30 April 2027). The tests pass on Node 24. The image is also rebuilt every Monday so it picks up new Node and Alpine security fixes. No change to the app itself.
+
 ## 0.24.0
 
 - Gallery: "Uploaders" card with one line per person (photos and videos counted, same name in different capitals counts once). Click a name to filter photos and videos to that person.

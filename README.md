@@ -10,7 +10,7 @@ Booth browser  <--HTTPS/SSE-->  Server (Docker, behind Cloudflare)  <--HTTPS/SSE
   countdown, result, email         SQLite + photo files, Brevo mail                  camera page
 ```
 
-No npm dependencies: the app uses only Node 22 built-ins (`node:http`, `node:sqlite`, `fetch`).
+No npm dependencies: the app uses only Node 24 built-ins (`node:http`, `node:sqlite`, `fetch`).
 
 ## Design
 
@@ -92,7 +92,7 @@ and on the **About** page together with the change log, and at `/api/version`.
 - **Do not expose the app port.** Use `BIND_ADDRESS=127.0.0.1` when the tunnel runs on the same host, or block
   the port in your firewall, so everything goes through Cloudflare.
 - Use a long random `ADMIN_PASSWORD` and `SESSION_SECRET`; change `SESSION_SECRET` to sign out all booth tokens.
-- Rebuild the image now and then (Dockhand: redeploy) to pick up `node:22-alpine` security updates.
+- Rebuild the image now and then (Dockhand: redeploy) to pick up `node:24-alpine` security updates.
 
 If Cloudflare caches too aggressively on `saem.dk` (a "Cache Everything" rule), add a Cache Rule that bypasses
 the cache for `photobooth.saem.dk`; use **Purge Everything** after a release if a device shows old behaviour.
